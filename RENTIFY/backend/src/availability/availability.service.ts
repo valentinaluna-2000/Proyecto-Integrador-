@@ -1,4 +1,4 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, Inject, NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { Propiedad } from '../persistence/entities';
 import { dates } from '../common/domain';
@@ -28,7 +28,7 @@ export async function assertAvailable(
 }
 @Injectable()
 export class AvailabilityService implements IDisponibilidad, IActualizarReserva {
-  constructor(private db: DataSource) {}
+  constructor(@Inject(DataSource) private db: DataSource) {}
   async check(id: number, from: string, to: string) {
     dates(from, to);
     if (!(await this.db.getRepository(Propiedad).existsBy({ id, estado: 'ACTIVA' })))
