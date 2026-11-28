@@ -1,9 +1,20 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import Decimal from 'decimal.js';
 import { Propiedad, ImagenPropiedad, PeriodoBloqueado } from '../persistence/entities';
 import { Actor, dates, PropiedadEstado } from '../common/domain';
-import { FiltersDto, PropertyDto, UpdatePropertyDto, BlockDto } from '../common/dtos';
+import {
+  FiltersDto,
+  PaginatedResult,
+  PropertyDto,
+  UpdatePropertyDto,
+  BlockDto,
+} from '../common/dtos';
 import { ImageStorage, ILogicaPropiedades } from '../common/ports';
 import {
   lockProperty,
@@ -23,7 +34,16 @@ export class PropertiesService implements ILogicaPropiedades {
     private db: DataSource,
     private storage: ImageStorage,
   ) {}
-  async list(f: FiltersDto, actor?: Actor) {
+  async options(actor: Actor) {
+    if (actor.propietario_id === undefined)
+      throw new ForbiddenException('El usuario no tiene un propietario asociado.');
+    return this.db.getRepository(Propiedad).find({
+      select: { id: true, nombre: true },
+      where: { propietario_id: actor.propietario_id },
+      order: { nombre: 'ASC', id: 'ASC' },
+    });
+  }
+  async list(f: FiltersDto, actor?: Actor): Promise<PaginatedResult<Propiedad>> {
     const q = this.db.getRepository(Propiedad).createQueryBuilder('p');
     if (actor) q.where('p.propietario_id=:owner', { owner: actor.propietario_id });
     else q.where('p.estado=:state', { state: PropiedadEstado.ACTIVA });
@@ -54,7 +74,12 @@ export class PropertiesService implements ILogicaPropiedades {
       'image',
       `image.id = (SELECT i.id FROM imagenes_propiedad i WHERE i.propiedad_id=p.id ORDER BY i.orden ASC, i.id ASC LIMIT 1)`,
     );
-    return q.orderBy('p.id', 'DESC').take(100).getMany();
+    const [items, total] = await q
+      .orderBy('p.id', 'DESC')
+      .skip((f.page - 1) * f.limit)
+      .take(f.limit)
+      .getManyAndCount();
+    return { items, total, page: f.page, limit: f.limit };
   }
   async get(id: number, actor?: Actor) {
     const p = actor
