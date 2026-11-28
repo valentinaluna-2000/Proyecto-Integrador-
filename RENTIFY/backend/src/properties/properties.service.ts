@@ -93,7 +93,7 @@ export class PropertiesService implements ILogicaPropiedades {
     return this.db.transaction(async (tx) => {
       await lockProperty(tx, id);
       const p = await owned(tx, id, actor);
-      return tx.save(Propiedad, {
+      const updated = {
         ...p,
         ...data,
         latitud: String(data.latitud ?? p.latitud),
