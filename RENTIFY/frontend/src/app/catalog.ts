@@ -36,18 +36,24 @@ import { AvailabilityCalendarComponent } from './calendar';
         <details class="filter-details">
           <summary>Más filtros</summary>
           <div class="filters-extra">
-            <label
-              >Precio mínimo<input
-                name="min"
-                type="number"
-                min="0"
-                [(ngModel)]="filters.precio_min" /></label
-            ><label
-              >Precio máximo<input
-                name="max"
-                type="number"
-                min="0"
-                [(ngModel)]="filters.precio_max" /></label
+            <label class="price-field"
+              >Precio mínimo<div class="price-field__control">
+                <span class="price-field__prefix" aria-hidden="true">$</span>
+                <input
+                  name="min"
+                  type="text"
+                  inputmode="numeric"
+                  [value]="precioMinDisplay"
+                  (input)="formatPriceInput($event, 'precio_min')" /></div></label
+            ><label class="price-field"
+              >Precio máximo<div class="price-field__control">
+                <span class="price-field__prefix" aria-hidden="true">$</span>
+                <input
+                  name="max"
+                  type="text"
+                  inputmode="numeric"
+                  [value]="precioMaxDisplay"
+                  (input)="formatPriceInput($event, 'precio_max')" /></div></label
             ><label
               >Mascotas<select name="pets" [(ngModel)]="filters.mascotas">
                 <option value="">Indistinto</option>
@@ -102,6 +108,26 @@ export class CatalogComponent implements OnInit {
   loading = false;
   error = '';
   filters: Record<string, any> = { ubicacion: '', mascotas: '', menores: '' };
+  precioMinDisplay = '';
+  precioMaxDisplay = '';
+  formatPriceInput(event: Event, key: 'precio_min' | 'precio_max') {
+    const input = event.target as HTMLInputElement;
+    const cursor = input.selectionStart ?? input.value.length;
+    const digitsBeforeCursor = input.value.slice(0, cursor).replace(/\D/g, '').length;
+    const digits = input.value.replace(/\D/g, '');
+    const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    let nextCursor = 0;
+    let digitsSeen = 0;
+    while (nextCursor < formatted.length && digitsSeen < digitsBeforeCursor) {
+      if (/\d/.test(formatted[nextCursor])) digitsSeen++;
+      nextCursor++;
+    }
+    input.value = formatted;
+    input.setSelectionRange(nextCursor, nextCursor);
+    this.filters[key] = digits;
+    if (key === 'precio_min') this.precioMinDisplay = formatted;
+    else this.precioMaxDisplay = formatted;
+  }
   ngOnInit() {
     const params = this.route.snapshot.queryParamMap;
     for (const key of ['ubicacion', 'fecha_desde', 'fecha_hasta', 'capacidad']) {
