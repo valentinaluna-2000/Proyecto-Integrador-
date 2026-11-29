@@ -1005,6 +1005,10 @@ iframe {
   width: 100%;
   min-height: 650px;
 }
+/* Ubica el único formulario utilitario en la mitad derecha de la tarjeta. */
+.auth-utility-card .auth-forms-track {
+  justify-content: flex-end;
+}
 .auth-panel {
   display: flex;
   flex: 0 0 50%;
@@ -1785,6 +1789,10 @@ footer strong {
     right: -5px;
     bottom: -15px;
     width: 150px;
+  }
+  /* Da espacio al texto de marca de las pantallas utilitarias en celular. */
+  .auth-utility-promo {
+    min-height: 260px;
   }
   .auth-promo-mark {
     display: none;

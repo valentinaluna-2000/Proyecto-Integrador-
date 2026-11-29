@@ -66,6 +66,45 @@ import { StatusComponent } from './shared';
         </aside>
       </div>
     </div>
+  } @else if (mode === 'recuperar' || mode === 'reenviar' || mode === 'restablecer' || mode === 'cambiar') {
+    <div class="auth-page auth-utility-page">
+      <div class="auth-card auth-utility-card">
+        <div class="auth-forms-track">
+          <section class="auth-panel auth-login-panel auth-utility-panel">
+            <div>
+              <a routerLink="/" class="back">← Volver al inicio</a>
+              <span class="eyebrow">BIENVENIDO A RENTIFY</span>
+              <h1>{{ title }}</h1>
+              <app-status [error]="error" [success]="success" [loading]="busy" />
+              <form #utilityForm="ngForm" (ngSubmit)="utilityForm.valid && submit()">
+                @if (!passwordMode) {
+                  <label>Correo electrónico<input name="email" type="email" [(ngModel)]="data.email" autocomplete="email" required placeholder="vos@ejemplo.com" /></label>
+                }
+                @if (passwordMode) {
+                  <label>{{ mode === 'cambiar' || mode === 'restablecer' ? 'Nueva contraseña' : 'Contraseña' }}<input name="password" type="password" [(ngModel)]="data.password" autocomplete="new-password" minlength="8" maxlength="72" required /></label>
+                }
+                @if (passwordMode) {
+                  <label>Repetir contraseña<input name="confirmar" type="password" [(ngModel)]="data.confirmar_password" autocomplete="new-password" required /></label>
+                  <p class="small muted">Al menos 8 caracteres, una letra y un número.</p>
+                }
+                <button class="full auth-submit" [disabled]="busy || utilityForm.invalid">{{ button }} ↗</button>
+              </form>
+              <a class="text-link" routerLink="/auth/login">Volver a iniciar sesión</a>
+            </div>
+          </section>
+        </div>
+        <!-- Panel visual de marca compartido por las pantallas utilitarias. -->
+        <aside class="auth-promo auth-utility-promo" aria-live="polite">
+          <img src="/house.svg" alt="" aria-hidden="true" />
+          <div class="auth-promo-copy">
+            <span class="eyebrow">SEGURIDAD DE TU CUENTA</span>
+            <h2>{{ promoTitle }}</h2>
+            <p>{{ promoDescription }}</p>
+          </div>
+          <span class="auth-promo-mark" aria-hidden="true">R</span>
+        </aside>
+      </div>
+    </div>
   } @else {
     <div class="auth-layout auth-utility">
       <aside>
@@ -145,6 +184,26 @@ export class AuthPageComponent implements OnInit {
         reenviar: 'Reenviar verificación',
         restablecer: 'Guardar contraseña',
         cambiar: 'Guardar contraseña',
+      } as Record<string, string>
+    )[this.mode];
+  }
+  get promoTitle() {
+    return (
+      {
+        recuperar: 'Recuperá el acceso a tu cuenta.',
+        reenviar: 'Verificá tu correo electrónico.',
+        restablecer: 'Elegí una nueva contraseña.',
+        cambiar: 'Actualizá tu contraseña.',
+      } as Record<string, string>
+    )[this.mode];
+  }
+  get promoDescription() {
+    return (
+      {
+        recuperar: 'Ingresá tu correo y te enviamos las instrucciones para crear una nueva contraseña.',
+        reenviar: 'Te enviamos un nuevo enlace para confirmar tu cuenta y acceder a Rentify.',
+        restablecer: 'Creá una contraseña segura para volver a ingresar a tu cuenta.',
+        cambiar: 'Elegí una nueva clave para mantener protegida tu cuenta.',
       } as Record<string, string>
     )[this.mode];
   }
