@@ -19,10 +19,15 @@ import { AvailabilityCalendarComponent } from './calendar';
       </div>
       <form class="search-panel" (ngSubmit)="search()">
         <label class="wide"
-          >¿A dónde vamos?<input
-            name="ubicacion"
-            [(ngModel)]="filters.ubicacion"
-            placeholder="Ciudad, zona o alojamiento" /></label
+          >¿A dónde vamos?<select name="ubicacion" [(ngModel)]="filters.ubicacion">
+            <option value="">Todas las ubicaciones</option>
+            @if (filters.ubicacion && !hasLocation(filters.ubicacion)) {
+              <option [value]="filters.ubicacion">{{ filters.ubicacion }}</option>
+            }
+            @for (ubicacion of ubicaciones; track ubicacion) {
+              <option [value]="ubicacion">{{ ubicacion }}</option>
+            }
+          </select></label
         ><label>Ingreso<input name="desde" type="date" [(ngModel)]="filters.fecha_desde" /></label
         ><label>Egreso<input name="hasta" type="date" [(ngModel)]="filters.fecha_hasta" /></label
         ><label
@@ -107,6 +112,7 @@ export class CatalogComponent implements OnInit {
   }
   loading = false;
   error = '';
+  ubicaciones: string[] = [];
   filters: Record<string, any> = { ubicacion: '', mascotas: '', menores: '' };
   precioMinDisplay = '';
   precioMaxDisplay = '';
@@ -134,7 +140,42 @@ export class CatalogComponent implements OnInit {
       const value = params.get(key);
       if (value) this.filters[key] = value;
     }
+    void this.loadLocations();
     void this.search();
+  }
+  async loadLocations() {
+    try {
+      const properties: Property[] = [];
+      const limit = 100;
+      let page = 1;
+      let total = 0;
+      do {
+        const result = await this.api.request<Page<Property>>(`/properties?page=${page}&limit=${limit}`);
+        properties.push(...result.items);
+        total = result.total;
+        page += 1;
+        if (!result.items.length) break;
+      } while (properties.length < total);
+
+      const unique = new Map<string, string>();
+      for (const property of properties) {
+        const location = property.direccion.trim().replace(/\s+/g, ' ');
+        // Evita mostrar domicilios que incluyan números de calle.
+        if (!location || /\d/.test(location)) continue;
+        const key = location.toLocaleLowerCase('es-AR');
+        if (!unique.has(key)) unique.set(key, location);
+      }
+      this.ubicaciones = [...unique.values()].sort((a, b) => a.localeCompare(b, 'es-AR'));
+    } catch {
+      // La búsqueda del catálogo sigue disponible si falla la carga de ubicaciones.
+      this.ubicaciones = [];
+    }
+  }
+  hasLocation(value: string) {
+    const normalized = value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es-AR');
+    return this.ubicaciones.some(
+      (location) => location.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es-AR') === normalized,
+    );
   }
   async search() {
     this.page = 1;
