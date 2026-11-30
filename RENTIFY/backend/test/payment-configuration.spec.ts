@@ -6,6 +6,29 @@ describe('Configuración segura de Mercado Pago', () => {
     process.env = { ...original };
     jest.restoreAllMocks();
   });
+  test('devuelve init_point para la preferencia de prueba', async () => {
+    process.env.MERCADOPAGO_WEBHOOK_SECRET = 'test-secret';
+    process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-unit-test';
+    process.env.FRONTEND_URL = 'https://frontend.example';
+    process.env.BACKEND_URL = 'https://backend.example';
+    jest.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      init_point: 'https://checkout.example/init',
+      sandbox_init_point: 'https://checkout.example/sandbox',
+    })));
+    await expect(new MercadoPagoPaymentGateway().checkout(1, '100', 'Demo'))
+      .resolves.toBe('https://checkout.example/init');
+  });
+  test('rechaza una preferencia sin init_point', async () => {
+    process.env.MERCADOPAGO_WEBHOOK_SECRET = 'test-secret';
+    process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-unit-test';
+    process.env.FRONTEND_URL = 'https://frontend.example';
+    process.env.BACKEND_URL = 'https://backend.example';
+    jest.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      sandbox_init_point: 'https://checkout.example/sandbox',
+    })));
+    await expect(new MercadoPagoPaymentGateway().checkout(1, '100', 'Demo'))
+      .rejects.toThrow('No se recibió la URL de Checkout Pro.');
+  });
   test('rechaza checkout y webhook si falta el secreto, sin llamadas externas', async () => {
     process.env.MERCADOPAGO_WEBHOOK_SECRET = '';
     const fetch = jest.spyOn(global, 'fetch');

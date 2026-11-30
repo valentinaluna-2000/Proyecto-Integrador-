@@ -63,9 +63,9 @@ export class MercadoPagoPaymentGateway extends PaymentGateway {
       },
       notification_url: `${required('BACKEND_URL')}/payments/mercadopago/webhook`,
     });
-    if (!data.sandbox_init_point)
-      throw new ServiceUnavailableException('No se recibió un checkout de prueba.');
-    return data.sandbox_init_point as string;
+    if (!data.init_point)
+      throw new ServiceUnavailableException('No se recibió la URL de Checkout Pro.');
+    return data.init_point as string;
   }
   async payment(id: string): Promise<ExternalPayment> {
     if (!/^\d+$/.test(id)) throw new BadRequestException('ID de pago inválido.');
