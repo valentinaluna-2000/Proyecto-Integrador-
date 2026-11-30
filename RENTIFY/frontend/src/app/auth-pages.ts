@@ -48,7 +48,6 @@ import { StatusComponent } from './shared';
                 <a class="auth-forgot" routerLink="/auth/recuperar">¿Olvidaste tu contraseña?</a>
                 <button class="full auth-submit" [disabled]="busy || transitioning || loginForm.invalid">Iniciar sesión</button>
               </form>
-              <a class="text-link auth-resend" routerLink="/auth/reenviar">Reenviar correo de verificación</a>
             </div>
           </section>
         </div>
