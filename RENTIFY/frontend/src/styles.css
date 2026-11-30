@@ -1048,6 +1048,12 @@ iframe {
 .auth-panel input {
   min-height: 48px;
 }
+/* Mantiene el mismo estilo de placeholder en los campos del registro. */
+.auth-register-panel input::placeholder {
+  color: var(--text-secondary);
+  font: inherit;
+  opacity: 1;
+}
 .auth-panel input:focus {
   border-color: var(--color-brand-blue);
 }
