@@ -1,9 +1,20 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import Decimal from 'decimal.js';
 import { Propiedad, ImagenPropiedad, PeriodoBloqueado } from '../persistence/entities';
 import { Actor, dates, PropiedadEstado } from '../common/domain';
-import { FiltersDto, PropertyDto, UpdatePropertyDto, BlockDto } from '../common/dtos';
+import {
+  FiltersDto,
+  PaginatedResult,
+  PropertyDto,
+  UpdatePropertyDto,
+  BlockDto,
+} from '../common/dtos';
 import { ImageStorage, ILogicaPropiedades } from '../common/ports';
 import {
   lockProperty,
@@ -23,7 +34,16 @@ export class PropertiesService implements ILogicaPropiedades {
     private db: DataSource,
     private storage: ImageStorage,
   ) {}
-  async list(f: FiltersDto, actor?: Actor) {
+  async options(actor: Actor) {
+    if (actor.propietario_id === undefined)
+      throw new ForbiddenException('El usuario no tiene un propietario asociado.');
+    return this.db.getRepository(Propiedad).find({
+      select: { id: true, nombre: true },
+      where: { propietario_id: actor.propietario_id },
+      order: { nombre: 'ASC', id: 'ASC' },
+    });
+  }
+  async list(f: FiltersDto, actor?: Actor): Promise<PaginatedResult<Propiedad>> {
     const q = this.db.getRepository(Propiedad).createQueryBuilder('p');
     if (actor) q.where('p.propietario_id=:owner', { owner: actor.propietario_id });
     else q.where('p.estado=:state', { state: PropiedadEstado.ACTIVA });
@@ -46,30 +66,20 @@ export class PropertiesService implements ILogicaPropiedades {
         { desde: f.fecha_desde, hasta: f.fecha_hasta },
       );
     }
-    const [rows, total] = await q
+    // A listing needs one cover image, not a gallery per property. Mapping the first image in
+    // the main query prevents the previous 1 + N image queries while keeping detail unchanged.
+    q.leftJoinAndMapMany(
+      'p.imagenes',
+      ImagenPropiedad,
+      'image',
+      `image.id = (SELECT i.id FROM imagenes_propiedad i WHERE i.propiedad_id=p.id ORDER BY i.orden ASC, i.id ASC LIMIT 1)`,
+    );
+    const [items, total] = await q
       .orderBy('p.id', 'DESC')
       .skip((f.page - 1) * f.limit)
       .take(f.limit)
       .getManyAndCount();
-    const items = await Promise.all(
-      rows.map(async (p) => ({
-        ...p,
-        imagenes: await this.db
-          .getRepository(ImagenPropiedad)
-          .find({ where: { propiedad_id: p.id }, order: { orden: 'ASC' } }),
-      })),
-    );
     return { items, total, page: f.page, limit: f.limit };
-  }
-  async options(actor: Actor) {
-    return this.db
-      .getRepository(Propiedad)
-      .createQueryBuilder('p')
-      .select('p.id', 'id')
-      .addSelect('p.nombre', 'nombre')
-      .where('p.propietario_id=:owner', { owner: actor.propietario_id })
-      .orderBy('p.nombre', 'ASC')
-      .getRawMany<{ id: number; nombre: string }>();
   }
   async get(id: number, actor?: Actor) {
     const p = actor
@@ -84,13 +94,6 @@ export class PropertiesService implements ILogicaPropiedades {
     };
   }
   private money(data: UpdatePropertyDto) {
-    if (
-      data.hora_checkin !== undefined &&
-      data.hora_checkout !== undefined &&
-      data.hora_checkout < data.hora_checkin &&
-      !(data.hora_checkin >= '12:00' && data.hora_checkout < '12:00')
-    )
-      throw new BadRequestException('La hora de egreso no puede ser anterior a la hora de ingreso.');
     if (data.precio_noche !== undefined && new Decimal(data.precio_noche).lte(0))
       throw new BadRequestException('El precio debe ser mayor a cero.');
     if (
@@ -121,13 +124,6 @@ export class PropertiesService implements ILogicaPropiedades {
         latitud: String(data.latitud ?? p.latitud),
         longitud: String(data.longitud ?? p.longitud),
       };
-      if (
-        updated.hora_checkout < updated.hora_checkin &&
-        !(updated.hora_checkin >= '12:00' && updated.hora_checkout < '12:00')
-      )
-        throw new BadRequestException(
-          'La hora de egreso no puede ser anterior a la hora de ingreso.',
-        );
       return tx.save(Propiedad, updated);
     });
   }

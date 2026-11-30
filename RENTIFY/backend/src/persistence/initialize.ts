@@ -8,11 +8,10 @@ async function initialize() {
     'SUPABASE_URL',
     'SUPABASE_ANON_KEY',
     'SUPABASE_SERVICE_ROLE_KEY',
-    'SMTP_USER',
-    'SMTP_APP_PASSWORD',
-    'SMTP_FROM',
   ])
     required(key);
+  if (process.argv.includes('--require-smtp'))
+    for (const key of ['SMTP_USER', 'SMTP_APP_PASSWORD', 'SMTP_FROM']) required(key);
   if (env('NODE_ENV') === 'production') required('MERCADOPAGO_WEBHOOK_SECRET');
   const source = (await import('./data-source')).default;
   await source.initialize();
@@ -29,14 +28,10 @@ async function initialize() {
     await source.destroy();
   }
 }
-initialize().catch((error) => {
-  console.error('Error real durante la inicialización:', error);
+initialize().catch((error: unknown) => {
+  console.error(
+    'Inicialización fallida: revisá variables obligatorias, PostgreSQL, migraciones y permisos de Storage. No se iniciará la API.',
+  );
+  console.error(error instanceof Error ? (error.stack || error.message) : error);
   process.exitCode = 1;
 });
-
-// initialize().catch(() => {
-//   console.error(
-//     'Inicialización fallida: revisá variables obligatorias, PostgreSQL, migraciones y permisos de Storage. No se iniciará la API.',
-//   );
-//   process.exitCode = 1;
-// });

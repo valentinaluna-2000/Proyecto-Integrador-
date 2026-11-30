@@ -9,6 +9,7 @@
     "worker": "node dist/worker.js",
     "worker:dev": "tsx watch src/worker.ts",
     "migration:run": "typeorm migration:run -d dist/persistence/data-source.js",
+    "deploy:prepare": "node dist/persistence/initialize.js",
     "seed": "node dist/persistence/seed.js",
     "test": "jest --runInBand",
     "test:integration": "jest --runInBand --config jest.integration.cjs",
