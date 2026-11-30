@@ -42,8 +42,19 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
         <span class="eyebrow">PERÍODO Y ALCANCE</span>
         <span>Elegí los datos que querés consultar.</span>
       </div>
-      <label>Desde<input name="desde" type="date" [(ngModel)]="from" /></label>
-      <label>Hasta (exclusivo)<input name="hasta" type="date" [(ngModel)]="to" /></label>
+      <label>Período rápido
+        <select name="period" [ngModel]="period" (ngModelChange)="setPeriod($event)">
+          <option value="week">Última semana</option>
+          <option value="month">Último mes</option>
+          <option value="bimester">Último bimestre</option>
+          <option value="quarter">Último trimestre</option>
+          <option value="semester">Último semestre</option>
+          <option value="year">Último año</option>
+          <option value="custom">Rango personalizado</option>
+        </select>
+      </label>
+      <label>Desde<input name="desde" type="date" [(ngModel)]="from" (ngModelChange)="period = 'custom'" /></label>
+      <label>Hasta (exclusivo)<input name="hasta" type="date" [(ngModel)]="to" (ngModelChange)="period = 'custom'" /></label>
       <label>Propiedad
         <select name="property" [(ngModel)]="propertyId">
           <option value="">Todas</option>
@@ -53,7 +64,7 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
         </select>
       </label>
       <label>Reporte
-        <select name="kind" [(ngModel)]="kind">
+        <select name="kind" [ngModel]="kind" (ngModelChange)="selectKind($event)">
           <option value="performance">Desempeño</option>
           <option value="reservations">Reservas</option>
           <option value="income">Ingresos</option>
@@ -65,7 +76,8 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
     </form>
     <app-status [error]="error" [loading]="loading" />
     @if (report) {
-      <section class="admin-dashboard__metrics" aria-label="Indicadores del período">
+      @if (reportKind === 'performance') {
+      <section class="admin-dashboard__metrics" aria-label="Resumen del período">
         <div class="metric-grid">
           <article class="admin-metric admin-metric--reservations">
             <small>RESERVAS CONFIRMADAS</small>
@@ -89,15 +101,44 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
           </article>
         </div>
       </section>
+      } @else if (reportKind === 'reservations') {
+        <section class="admin-dashboard__metrics" aria-label="Resumen de reservas"><div class="metric-grid">
+          <article class="admin-metric admin-metric--reservations"><small>RESERVAS EN EL PERÍODO</small><strong>{{ report.filas.length }}</strong><span>Estadías que se cruzan con el período</span></article>
+          <article class="admin-metric admin-metric--income"><small>CONFIRMADAS</small><strong>{{ countStatus('CONFIRMADA') }}</strong><span>Reservas confirmadas</span></article>
+          <article class="admin-metric admin-metric--occupancy"><small>TEMPORALES</small><strong>{{ countStatus('TEMPORAL') }}</strong><span>Pendientes de confirmación</span></article>
+          <article class="admin-metric admin-metric--cancellations"><small>CANCELADAS O VENCIDAS</small><strong>{{ countStatus('CANCELADA') + countStatus('VENCIDA') }}</strong><span>Reservas sin vigencia</span></article>
+        </div></section>
+      } @else if (reportKind === 'income') {
+        <section class="admin-dashboard__metrics" aria-label="Resumen de ingresos"><div class="metric-grid">
+          <article class="admin-metric admin-metric--reservations"><small>TOTAL COBRADO</small><strong>{{ money(report.resumen.ingresos) }}</strong><span>Pagos aprobados en el período</span></article>
+          <article class="admin-metric admin-metric--income"><small>PAGOS APROBADOS</small><strong>{{ report.filas.length }}</strong><span>Señas recibidas</span></article>
+          <article class="admin-metric admin-metric--occupancy"><small>PROMEDIO POR PAGO</small><strong>{{ money(averageIncome()) }}</strong><span>Promedio de cada seña</span></article>
+          <article class="admin-metric admin-metric--cancellations"><small>PROPIEDADES CON INGRESOS</small><strong>{{ countIncomeProperties() }}</strong><span>Con al menos un pago</span></article>
+        </div></section>
+      } @else if (reportKind === 'occupancy') {
+        <section class="admin-dashboard__metrics" aria-label="Resumen de ocupación"><div class="metric-grid">
+          <article class="admin-metric admin-metric--reservations"><small>NOCHES OCUPADAS</small><strong>{{ report.resumen.noches_ocupadas }}</strong><span>Por reservas confirmadas</span></article>
+          <article class="admin-metric admin-metric--income"><small>NOCHES DISPONIBLES</small><strong>{{ report.resumen.noches_disponibles }}</strong><span>En las propiedades seleccionadas</span></article>
+          <article class="admin-metric admin-metric--occupancy"><small>OCUPACIÓN GENERAL</small><strong>{{ report.resumen.ocupacion }}<small>%</small></strong><span>{{ report.resumen.noches_ocupadas }} de {{ report.resumen.noches_disponibles }} noches</span></article>
+          <article class="admin-metric admin-metric--cancellations"><small>PROPIEDADES MEDIDAS</small><strong>{{ report.filas.length }}</strong><span>Incluidas en el cálculo</span></article>
+        </div></section>
+      } @else {
+        <section class="admin-dashboard__metrics" aria-label="Resumen de cancelaciones"><div class="metric-grid">
+          <article class="admin-metric admin-metric--reservations"><small>CANCELACIONES</small><strong>{{ report.filas.length }}</strong><span>Registradas en el período</span></article>
+          <article class="admin-metric admin-metric--income"><small>DE CLIENTES</small><strong>{{ countCancellationActor('CLIENTE') }}</strong><span>Solicitadas por clientes</span></article>
+          <article class="admin-metric admin-metric--occupancy"><small>DE ADMINISTRADORES</small><strong>{{ countCancellationActor('ADMINISTRADOR') }}</strong><span>Gestionadas por administración</span></article>
+          <article class="admin-metric admin-metric--cancellations"><small>REQUIEREN REINTEGRO</small><strong>{{ countFlag('requiere_reintegro') }}</strong><span>Revisión administrativa</span></article>
+        </div></section>
+      }
       <article class="surface admin-dashboard__report-card">
         <div class="admin-report-heading">
           <div>
-            <span class="eyebrow">{{ kind === 'occupancy' || kind === 'performance' ? 'LECTURA DE OCUPACIÓN' : 'DETALLE' }}</span>
-            <h2>{{ kind === 'occupancy' || kind === 'performance' ? 'Ocupación por propiedad' : 'Detalle del reporte' }}</h2>
+            <span class="eyebrow">{{ reportEyebrow(reportKind) }}</span>
+            <h2>{{ reportTitle(reportKind) }}</h2>
           </div>
-          <span class="admin-report-context">{{ dashboard ? 'Datos del período seleccionado' : 'Resultados filtrados' }}</span>
+          <span class="admin-report-context">{{ reportDescription(reportKind) }}</span>
         </div>
-        @if (kind === 'occupancy' || kind === 'performance') {
+        @if (reportKind === 'performance') {
           <div class="chart admin-occupancy-chart" aria-label="Ocupación por propiedad">
             @for (row of report.filas; track $index) {
               <div class="bar-row">
@@ -108,26 +149,28 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
             }
           </div>
         }
-        <div class="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                @for (key of columns; track key) {
-                  <th>{{ label(key) }}</th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of report.filas; track $index) {
+        @if (reportKind !== 'performance') {
+          <div class="table-scroll">
+            <table>
+              <thead>
                 <tr>
-                  @for (key of columns; track key) {
-                    <td>{{ cell(row[key]) }}</td>
+                  @for (column of columns; track column.key) {
+                    <th>{{ column.label }}</th>
                   }
                 </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                @for (row of report.filas; track $index) {
+                  <tr>
+                    @for (column of columns; track column.key) {
+                      <td>{{ cell(row[column.key], column.key) }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
         @if (!report.filas.length) {
           <p class="empty">No hay datos para el período elegido. Probá con otras fechas o propiedades.</p>
         }
@@ -143,33 +186,88 @@ export class ReportsComponent implements OnInit {
   properties: Pick<Property, 'id' | 'nombre'>[] = [];
   report: any;
   kind = 'performance';
+  reportKind = 'performance';
+  period = 'month';
   from = '';
   to = '';
   propertyId = '';
   loading = false;
   error = '';
   money = money;
-  get columns() {
-    return this.report?.filas?.length
-      ? Object.keys(this.report.filas[0]).filter(
-          (k) =>
-            ![
-              'propiedad_id',
-              'cliente_id',
-              'id_transaccion_externa',
-              'administrador_id',
-              'reserva_id',
-            ].includes(k),
-        )
-      : [];
+  get columns(): { key: string; label: string }[] {
+    const layouts: Record<string, { key: string; label: string }[]> = {
+      performance: [
+        { key: 'propiedad', label: 'Propiedad' },
+        { key: 'reservas_confirmadas', label: 'Reservas confirmadas' },
+        { key: 'noches_ocupadas', label: 'Noches ocupadas' },
+        { key: 'ocupacion', label: 'Ocupación' },
+      ],
+      occupancy: [
+        { key: 'propiedad', label: 'Propiedad' },
+        { key: 'reservas_confirmadas', label: 'Reservas confirmadas' },
+        { key: 'noches_ocupadas', label: 'Noches ocupadas' },
+        { key: 'ocupacion', label: 'Ocupación' },
+      ],
+      reservations: [
+        { key: 'propiedad_nombre', label: 'Propiedad' },
+        { key: 'fecha_desde', label: 'Ingreso' },
+        { key: 'fecha_hasta', label: 'Egreso' },
+        { key: 'estado', label: 'Estado' },
+        { key: 'cantidad_huespedes', label: 'Huéspedes' },
+        { key: 'importe_total', label: 'Total de estadía' },
+        { key: 'importe_sena', label: 'Seña' },
+      ],
+      income: [
+        { key: 'propiedad_nombre', label: 'Propiedad' },
+        { key: 'fecha', label: 'Fecha de pago' },
+        { key: 'monto', label: 'Monto' },
+        { key: 'estado', label: 'Estado' },
+      ],
+      cancellations: [
+        { key: 'propiedad_nombre', label: 'Propiedad' },
+        { key: 'fecha', label: 'Fecha de cancelación' },
+        { key: 'tipo_usuario', label: 'Quién canceló' },
+        { key: 'motivo', label: 'Motivo' },
+        { key: 'es_excepcional', label: 'Excepcional' },
+        { key: 'requiere_reintegro', label: 'Requiere reintegro' },
+      ],
+    };
+    return layouts[this.reportKind] ?? [];
   }
   async ngOnInit() {
+    this.setPeriod(this.period);
     try {
       this.properties = await this.api.request("/admin/properties/options");
     } catch (e) {
       this.error = message(e);
     }
     await this.load();
+  }
+  setPeriod(period: string) {
+    this.period = period;
+    if (period === 'custom') return;
+
+    const end = new Date();
+    end.setDate(end.getDate() + 1);
+    const start = new Date(end);
+    if (period === 'week') start.setDate(start.getDate() - 7);
+    else {
+      const months = { month: 1, bimester: 2, quarter: 3, semester: 6, year: 12 } as const;
+      const amount = months[period as keyof typeof months] ?? 1;
+      const day = start.getDate();
+      start.setDate(1);
+      start.setMonth(start.getMonth() - amount);
+      const lastDay = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+      start.setDate(Math.min(day, lastDay));
+    }
+    this.from = this.dateInputValue(start);
+    this.to = this.dateInputValue(end);
+  }
+  private dateInputValue(date: Date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
   }
   async load() {
     this.loading = true;
@@ -180,6 +278,7 @@ export class ReportsComponent implements OnInit {
       if (this.to) params.set('fecha_hasta', this.to);
       if (this.propertyId) params.set('propiedad_id', this.propertyId);
       this.report = await this.api.request(`/admin/reports/${this.kind}?${params}`);
+      this.reportKind = this.kind;
     } catch (e) {
       this.error = message(e);
     } finally {
@@ -189,8 +288,44 @@ export class ReportsComponent implements OnInit {
   label(key: string) {
     return key.replaceAll('_', ' ');
   }
-  cell(value: any) {
-    return typeof value === 'boolean' ? (value ? 'Sí' : 'No') : (value ?? '—');
+  selectKind(kind: string) {
+    this.kind = kind;
+    void this.load();
+  }
+  countFlag(key: string) {
+    return (this.report?.filas ?? []).filter((row: any) => row[key] === true).length;
+  }
+  countStatus(status: string) {
+    return (this.report?.filas ?? []).filter((row: any) => row.estado === status).length;
+  }
+  countCancellationActor(actor: string) {
+    return (this.report?.filas ?? []).filter((row: any) => row.tipo_usuario === actor).length;
+  }
+  averageIncome() {
+    const rows = this.report?.filas ?? [];
+    return rows.length
+      ? rows.reduce((total: number, row: any) => total + Number(row.monto), 0) / rows.length
+      : 0;
+  }
+  countIncomeProperties() {
+    return new Set((this.report?.filas ?? []).map((row: any) => row.propiedad_nombre)).size;
+  }
+  reportEyebrow(kind: string) {
+    return ({ performance: 'VISTA GENERAL', reservations: 'ESTADÍAS', income: 'PAGOS APROBADOS', occupancy: 'DISPONIBILIDAD', cancellations: 'GESTIÓN DE CANCELACIONES' } as Record<string, string>)[kind] ?? 'REPORTE';
+  }
+  reportTitle(kind: string) {
+    return ({ performance: 'Desempeño por propiedad', reservations: 'Detalle de reservas', income: 'Detalle de ingresos', occupancy: 'Ocupación por propiedad', cancellations: 'Detalle de cancelaciones' } as Record<string, string>)[kind] ?? 'Detalle del reporte';
+  }
+  reportDescription(kind: string) {
+    return ({ performance: 'Reservas confirmadas y ocupación por alojamiento', reservations: 'Estadías que se superponen con el período', income: 'Señas aprobadas según su fecha de pago', occupancy: 'Noches ocupadas sobre noches disponibles', cancellations: 'Cancelaciones registradas según su fecha' } as Record<string, string>)[kind] ?? '';
+  }
+  cell(value: any, key = '') {
+    if (typeof value === 'boolean') return value ? 'Sí' : 'No';
+    if (value == null) return '—';
+    if (['importe_total', 'importe_sena', 'monto'].includes(key)) return money(value);
+    if (key === 'ocupacion') return `${value}%`;
+    if (key === 'fecha' || key === 'fecha_desde' || key === 'fecha_hasta') return dateLabel(value);
+    return value;
   }
 }
 @Component({
