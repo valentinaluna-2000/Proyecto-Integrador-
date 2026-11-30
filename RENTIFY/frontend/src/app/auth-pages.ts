@@ -66,44 +66,93 @@ import { StatusComponent } from './shared';
         </aside>
       </div>
     </div>
+  } @else if (mode === 'recuperar' || mode === 'reenviar' || mode === 'restablecer' || mode === 'cambiar') {
+    <div class="auth-page auth-utility-page">
+      <div class="auth-card auth-utility-card">
+        <div class="auth-forms-track">
+          <section class="auth-panel auth-login-panel auth-utility-panel">
+            <div>
+              <a routerLink="/" class="back">← Volver al inicio</a>
+              <span class="eyebrow">BIENVENIDO A RENTIFY</span>
+              <h1>{{ title }}</h1>
+              <app-status [error]="error" [success]="success" [loading]="busy" />
+              <form #utilityForm="ngForm" (ngSubmit)="utilityForm.valid && submit()">
+                @if (!passwordMode) {
+                  <label>Correo electrónico<input name="email" type="email" [(ngModel)]="data.email" autocomplete="email" required placeholder="vos@ejemplo.com" /></label>
+                }
+                @if (passwordMode) {
+                  <label>{{ mode === 'cambiar' || mode === 'restablecer' ? 'Nueva contraseña' : 'Contraseña' }}<input name="password" type="password" [(ngModel)]="data.password" autocomplete="new-password" minlength="8" maxlength="72" required /></label>
+                }
+                @if (passwordMode) {
+                  <label>Repetir contraseña<input name="confirmar" type="password" [(ngModel)]="data.confirmar_password" autocomplete="new-password" required /></label>
+                  <p class="small muted">Al menos 8 caracteres, una letra y un número.</p>
+                }
+                <button class="full auth-submit" [disabled]="busy || utilityForm.invalid">{{ button }} ↗</button>
+              </form>
+              <a class="text-link" routerLink="/auth/login">Volver a iniciar sesión</a>
+            </div>
+          </section>
+        </div>
+        <!-- Panel visual de marca compartido por las pantallas utilitarias. -->
+        <aside class="auth-promo auth-utility-promo" aria-live="polite">
+          <img src="/house.svg" alt="" aria-hidden="true" />
+          <div class="auth-promo-copy">
+            <span class="eyebrow">SEGURIDAD DE TU CUENTA</span>
+            <h2>{{ promoTitle }}</h2>
+            <p>{{ promoDescription }}</p>
+          </div>
+          <span class="auth-promo-mark" aria-hidden="true">R</span>
+        </aside>
+      </div>
+    </div>
   } @else {
-    <div class="auth-layout auth-utility">
-      <aside>
-        <a class="brand inverse" routerLink="/"><img src="/branding/rentify-logo.png" alt="Rentify" /></a>
-        <h2>Los mejores planes<br />empiezan con<br /><em>un lugar.</em></h2>
-        <p>Escapate de la rutina.<br />Encontrá tu próxima estadía.</p>
-        <img src="/house.svg" alt="Casa entre montañas" />
-      </aside>
-      <section class="auth-content">
-        <a routerLink="/" class="back">← Volver al inicio</a>
-        <span class="eyebrow">BIENVENIDO A RENTIFY</span>
-        <h1>{{ title }}</h1>
-        <app-status [error]="error" [success]="success" [loading]="busy" />
-        @if (mode === 'revisa') {
-          <p>Tu cuenta fue creada. Revisá tu correo para verificarla. Si no lo encontrás, revisá la carpeta de spam.</p>
-          <a class="button" routerLink="/auth/login">Ir a iniciar sesión</a>
-          <a class="text-link" routerLink="/auth/reenviar">Reenviar correo de verificación</a>
-        } @else if (mode === 'verificado') {
-          <p>{{ verified ? 'Tu correo fue verificado correctamente. Ya podés iniciar sesión.' : 'Estamos comprobando el enlace de verificación…' }}</p>
-          @if (verified) { <a class="button" routerLink="/auth/login">Iniciar sesión</a> }
-          <a class="text-link" routerLink="/auth/reenviar">Solicitar otro enlace</a>
-        } @else {
-          <form #utilityForm="ngForm" (ngSubmit)="utilityForm.valid && submit()">
-            @if (!passwordMode) {
-              <label>Correo electrónico<input name="email" type="email" [(ngModel)]="data.email" autocomplete="email" required placeholder="vos@ejemplo.com" /></label>
-            }
-            @if (passwordMode) {
-              <label>{{ mode === 'cambiar' || mode === 'restablecer' ? 'Nueva contraseña' : 'Contraseña' }}<input name="password" type="password" [(ngModel)]="data.password" autocomplete="new-password" minlength="8" maxlength="72" required /></label>
-            }
-            @if (passwordMode) {
-              <label>Repetir contraseña<input name="confirmar" type="password" [(ngModel)]="data.confirmar_password" autocomplete="new-password" required /></label>
-              <p class="small muted">Al menos 8 caracteres, una letra y un número.</p>
-            }
-            <button class="full" [disabled]="busy || utilityForm.invalid">{{ button }} ↗</button>
-          </form>
-          <a class="text-link" routerLink="/auth/login">Volver a iniciar sesión</a>
-        }
-      </section>
+    <div class="auth-page auth-utility-page">
+      <div class="auth-card auth-utility-card">
+        <div class="auth-forms-track">
+          <section class="auth-panel auth-login-panel auth-utility-panel">
+            <div>
+              <a routerLink="/" class="back">← Volver al inicio</a>
+              <span class="eyebrow">BIENVENIDO A RENTIFY</span>
+              <h1>{{ title }}</h1>
+              <app-status [error]="error" [success]="success" [loading]="busy" />
+              @if (mode === 'revisa') {
+                <p>Tu cuenta fue creada. Revisá tu correo para verificarla. Si no lo encontrás, revisá la carpeta de spam.</p>
+                <a class="button" routerLink="/auth/login">Ir a iniciar sesión</a>
+                <a class="text-link" routerLink="/auth/reenviar">Reenviar correo de verificación</a>
+              } @else if (mode === 'verificado') {
+                <p>{{ verified ? 'Tu correo fue verificado correctamente. Ya podés iniciar sesión.' : 'Estamos comprobando el enlace de verificación…' }}</p>
+                @if (verified) { <a class="button" routerLink="/auth/login">Iniciar sesión</a> }
+                <a class="text-link" routerLink="/auth/reenviar">Solicitar otro enlace</a>
+              } @else {
+                <form #utilityForm="ngForm" (ngSubmit)="utilityForm.valid && submit()">
+                  @if (!passwordMode) {
+                    <label>Correo electrónico<input name="email" type="email" [(ngModel)]="data.email" autocomplete="email" required placeholder="vos@ejemplo.com" /></label>
+                  }
+                  @if (passwordMode) {
+                    <label>{{ mode === 'cambiar' || mode === 'restablecer' ? 'Nueva contraseña' : 'Contraseña' }}<input name="password" type="password" [(ngModel)]="data.password" autocomplete="new-password" minlength="8" maxlength="72" required /></label>
+                  }
+                  @if (passwordMode) {
+                    <label>Repetir contraseña<input name="confirmar" type="password" [(ngModel)]="data.confirmar_password" autocomplete="new-password" required /></label>
+                    <p class="small muted">Al menos 8 caracteres, una letra y un número.</p>
+                  }
+                  <button class="full" [disabled]="busy || utilityForm.invalid">{{ button }} ↗</button>
+                </form>
+                <a class="text-link" routerLink="/auth/login">Volver a iniciar sesión</a>
+              }
+            </div>
+          </section>
+        </div>
+        <!-- Panel de marca reutilizado para revisar y verificar el correo. -->
+        <aside class="auth-promo auth-utility-promo" aria-live="polite">
+          <img src="/house.svg" alt="" aria-hidden="true" />
+          <div class="auth-promo-copy">
+            <span class="eyebrow">SEGURIDAD DE TU CUENTA</span>
+            <h2>{{ promoTitle }}</h2>
+            <p>{{ promoDescription }}</p>
+          </div>
+          <span class="auth-promo-mark" aria-hidden="true">R</span>
+        </aside>
+      </div>
     </div>
   }`,
 })
@@ -145,6 +194,40 @@ export class AuthPageComponent implements OnInit {
         reenviar: 'Reenviar verificación',
         restablecer: 'Guardar contraseña',
         cambiar: 'Guardar contraseña',
+      } as Record<string, string>
+    )[this.mode];
+  }
+  get promoTitle() {
+    if (this.mode === 'revisa') return 'Ya casi estás.';
+    if (this.mode === 'verificado') {
+      if (this.verified) return '¡Cuenta verificada!';
+      if (this.error) return 'No pudimos verificar el enlace.';
+      return 'Estamos verificando tu cuenta.';
+    }
+    return (
+      {
+        recuperar: 'Recuperá el acceso a tu cuenta.',
+        reenviar: 'Verificá tu correo electrónico.',
+        restablecer: 'Elegí una nueva contraseña.',
+        cambiar: 'Actualizá tu contraseña.',
+      } as Record<string, string>
+    )[this.mode];
+  }
+  get promoDescription() {
+    if (this.mode === 'revisa') return 'Te enviamos un enlace para confirmar tu cuenta.';
+    if (this.mode === 'verificado') {
+      if (this.verified)
+        return 'Ya podés iniciar sesión y empezar a reservar tu próxima estadía.';
+      if (this.error)
+        return 'Puede haber vencido. Solicitá uno nuevo para confirmar tu cuenta.';
+      return 'Estamos comprobando el enlace para confirmar tu correo.';
+    }
+    return (
+      {
+        recuperar: 'Ingresá tu correo y te enviamos las instrucciones para crear una nueva contraseña.',
+        reenviar: 'Te enviamos un nuevo enlace para confirmar tu cuenta y acceder a Rentify.',
+        restablecer: 'Creá una contraseña segura para volver a ingresar a tu cuenta.',
+        cambiar: 'Elegí una nueva clave para mantener protegida tu cuenta.',
       } as Record<string, string>
     )[this.mode];
   }

@@ -1005,6 +1005,10 @@ iframe {
   width: 100%;
   min-height: 650px;
 }
+/* Ubica el único formulario utilitario en la mitad derecha de la tarjeta. */
+.auth-utility-card .auth-forms-track {
+  justify-content: flex-end;
+}
 .auth-panel {
   display: flex;
   flex: 0 0 50%;
@@ -1786,6 +1790,10 @@ footer strong {
     bottom: -15px;
     width: 150px;
   }
+  /* Da espacio al texto de marca de las pantallas utilitarias en celular. */
+  .auth-utility-promo {
+    min-height: 260px;
+  }
   .auth-promo-mark {
     display: none;
   }
@@ -2530,6 +2538,18 @@ footer strong {
 .catalog-page .filter-details { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 10px; }
 .catalog-page .filter-details summary { min-height: 36px; color: var(--rentify-primary); font-weight: 700; }
 .catalog-page .filters-extra { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+/* Prefijo visual de moneda solo para los filtros de precio del catálogo. */
+.catalog-page .price-field__control { position: relative; padding-top: 7px; }
+.catalog-page .price-field__control input { margin-top: 0; padding-left: 30px; }
+.catalog-page .price-field__prefix {
+  position: absolute;
+  top: calc(50% + 3.5px);
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--rentify-primary);
+  line-height: 1;
+  pointer-events: none;
+}
 .catalog-page .property-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
 .catalog-page app-status { display: block; }
 .catalog-page .property-card,

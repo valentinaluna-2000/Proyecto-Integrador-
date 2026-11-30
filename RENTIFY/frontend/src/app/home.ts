@@ -46,7 +46,12 @@ import { PropertyCardComponent, StatusComponent } from './shared';
   <section class="home-section quick-search guest-quick-search">
     <div><span class="eyebrow">PLANIFICÁ TU VIAJE</span><h2>¿A dónde vamos?</h2></div>
     <form class="search-panel" (ngSubmit)="search()">
-      <label class="wide">Destino<input name="ubicacion" [(ngModel)]="filters.ubicacion" placeholder="Ciudad, zona o alojamiento" /></label>
+      <label class="wide">Destino<select name="ubicacion" [(ngModel)]="filters.ubicacion">
+        <option value="">Todas las ubicaciones</option>
+        @for (ubicacion of ubicaciones; track ubicacion) {
+          <option [value]="ubicacion">{{ ubicacion }}</option>
+        }
+      </select></label>
       <label>Ingreso<input name="fecha_desde" type="date" [(ngModel)]="filters.fecha_desde" /></label>
       <label>Egreso<input name="fecha_hasta" type="date" [(ngModel)]="filters.fecha_hasta" /></label>
       <label>Huéspedes<input name="capacidad" type="number" min="1" [(ngModel)]="filters.capacidad" /></label>
@@ -83,6 +88,7 @@ export class HomeComponent implements OnInit, OnDestroy {
   api = inject(Api);
   router = inject(Router);
   properties: Property[] = [];
+  ubicaciones: string[] = [];
   featured: Property[] = [];
   activeIndex = 0;
   transitioning = false;
@@ -112,9 +118,21 @@ export class HomeComponent implements OnInit, OnDestroy {
     catch (error) { this.error = message(error); }
     finally {
       this.featured = this.properties.slice(0, 4);
+      this.loadLocations();
       this.loading = false;
       this.resumeCarousel();
     }
+  }
+  loadLocations() {
+    const unique = new Map<string, string>();
+    for (const property of this.properties) {
+      const location = property.direccion.trim().replace(/\s+/g, ' ');
+      // Evita ofrecer domicilios con números de calle.
+      if (!location || /\d/.test(location)) continue;
+      const key = location.toLocaleLowerCase('es-AR');
+      if (!unique.has(key)) unique.set(key, location);
+    }
+    this.ubicaciones = [...unique.values()].sort((a, b) => a.localeCompare(b, 'es-AR'));
   }
   ngOnDestroy() {
     this.pauseCarousel();
