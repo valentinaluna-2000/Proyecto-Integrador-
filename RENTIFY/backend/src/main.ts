@@ -32,10 +32,15 @@ async function bootstrap() {
         .build(),
     ),
   );
-  await app.listen(Number(env('PORT', '3000')));
+  const portValue = process.env.PORT ?? '3000';
+  const port = Number(portValue);
+  if (!/^\d+$/.test(portValue) || !Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error('PORT debe ser un entero entre 1 y 65535.');
+  await app.listen(port, '0.0.0.0');
   Logger.log('Rentify API lista. Swagger: /docs');
 }
-bootstrap().catch(() => {
+bootstrap().catch((error: unknown) => {
+  if (error instanceof Error && error.message.startsWith('PORT debe')) console.error(error.message);
   console.error(
     'No se pudo iniciar Rentify. Revisá la configuración y conectividad de PostgreSQL/Supabase.',
   );
