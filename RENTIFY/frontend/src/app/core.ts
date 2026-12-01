@@ -27,6 +27,7 @@ export interface Property {
   acepta_menores: boolean;
   limite_meses_reserva: number;
   precio_noche: string;
+  tipo_cobro: 'POR_NOCHE' | 'POR_PERSONA';
   porcentaje_sena: string;
   estado: string;
   imagenes: { id: number; url: string; orden: number }[];

@@ -16,7 +16,7 @@ import {
   IsIn,
 } from 'class-validator';
 import { PartialType, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PropiedadEstado } from './domain';
+import { PropiedadEstado, TipoCobro } from './domain';
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 export class SyncPaymentDto {
   @ApiPropertyOptional()
@@ -112,6 +112,10 @@ export class PropertyDto {
   @ApiProperty() @IsBoolean() acepta_menores!: boolean;
   @ApiProperty() @IsInt() @Min(1) @Max(36) limite_meses_reserva!: number;
   @ApiProperty() @Matches(/^\d{1,10}(\.\d{1,2})?$/) precio_noche!: string;
+  @ApiPropertyOptional({ enum: TipoCobro, default: TipoCobro.POR_NOCHE })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsEnum(TipoCobro)
+  tipo_cobro?: TipoCobro;
   @ApiProperty() @Matches(/^\d{1,3}(\.\d{1,2})?$/) porcentaje_sena!: string;
   @ApiProperty() @IsEnum(PropiedadEstado) estado!: PropiedadEstado;
 }

@@ -2,6 +2,35 @@ import { DataSource } from 'typeorm';
 import { Actor, Rol } from '../src/common/domain';
 import { PaginationDto } from '../src/common/dtos';
 import { ReservationsService } from '../src/reservations/reservations.service';
+import { DateTime } from 'luxon';
+import { PropertyChargeType1783000000000 } from '../src/persistence/migrations/1783000000000-PropertyChargeType';
+
+test('migración mantiene reservas y asigna por noche a propiedades existentes', async () => {
+  const query = jest.fn();
+  await new PropertyChargeType1783000000000().up({ query } as any);
+  const sql = query.mock.calls[0][0] as string;
+  expect(sql).toContain("DEFAULT 'POR_NOCHE'");
+  expect(sql).toContain("CHECK (tipo_cobro IN ('POR_NOCHE', 'POR_PERSONA'))");
+  expect(sql).not.toMatch(/UPDATE\s+reservas/i);
+});
+
+test('crea reserva por persona con los importes definitivos', async () => {
+  const property = { id: 4, estado: 'ACTIVA', capacidad: 5, limite_meses_reserva: 12,
+    precio_noche: '15000', porcentaje_sena: '30', tipo_cobro: 'POR_PERSONA' };
+  const tx = {
+    query: jest.fn().mockResolvedValue([{ occupied: false }]),
+    getRepository: jest.fn().mockReturnValue({ findOneBy: jest.fn().mockResolvedValue(property) }),
+    save: jest.fn((_entity, data) => Promise.resolve(data)),
+  };
+  const service = new ReservationsService({ transaction: (fn: any) => fn(tx) } as any);
+  const start = DateTime.now().setZone('America/Argentina/Cordoba').plus({ days: 3 }).startOf('day');
+  const result = await service.create({ id: 7, role: Rol.CLIENTE } as Actor, {
+    propiedad_id: 4, cantidad_huespedes: 3, fecha_desde: start.toISODate()!,
+    fecha_hasta: start.plus({ days: 4 }).toISODate()!,
+  });
+  expect(result).toMatchObject({ importe_total: '180000.00', importe_sena: '54000.00' });
+  expect(tx.save).toHaveBeenCalledTimes(1);
+});
 
 describe('Paginación del listado de reservas', () => {
   const pagination = { page: 2, limit: 10 } as PaginationDto;

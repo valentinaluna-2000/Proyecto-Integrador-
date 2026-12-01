@@ -151,7 +151,7 @@ function locationEditorHarness(id = 0, failMap = false) {
   const api = { request: async (path, method, body) => {
     calls.push({ path, method, body });
     if (path.endsWith('/blocked-periods')) return [];
-    return { latitud: '-34.123', longitud: '-58.456', imagenes: [] };
+    return { latitud: '-34.123', longitud: '-58.456', imagenes: [], tipo_cobro: 'POR_PERSONA' };
   } };
   const route = { snapshot: { paramMap: { get: () => String(id) } } };
   const services = new Map([[tokens.Api, api], [tokens.Auth, { mapsJavascriptKey: 'demo-test' }], [tokens.ActivatedRoute, route], [tokens.Router, { navigate: async () => true }], [NgZone, new NgZone()]]);
@@ -196,6 +196,21 @@ test('edición centra coordenadas guardadas y sincroniza selección e inputs vá
   h.component.ngOnDestroy(); assert.equal(h.getDestroyed(), 1);
 });
 
+test('formulario crea por noche y carga y envía modalidad guardada al editar', async () => {
+  const create = locationEditorHarness();
+  assert.equal(create.component.data.tipo_cobro, 'POR_NOCHE');
+  assert.match(create.template, /value="POR_NOCHE"/);
+  assert.match(create.template, /value="POR_PERSONA"/);
+  create.component.data.latitud = -31; create.component.data.longitud = -64;
+  await create.component.save();
+  assert.equal(create.calls[0].body.tipo_cobro, 'POR_NOCHE');
+  const edit = locationEditorHarness(42);
+  await edit.component.ngOnInit();
+  assert.equal(edit.component.data.tipo_cobro, 'POR_PERSONA');
+  await edit.component.save();
+  assert.equal(edit.calls.find((call) => call.method === 'PATCH').body.tipo_cobro, 'POR_PERSONA');
+});
+
 function mapDetailHarness(createMap = async () => ({ map: {} })) {
   const tokens = { Api: class Api {}, Auth: class Auth {}, ActivatedRoute: class ActivatedRoute {}, Router: class Router {} };
   const auth = { mapsJavascriptKey: 'demo-test' };
@@ -222,6 +237,32 @@ function mapDetailHarness(createMap = async () => ({ map: {} })) {
   vm.runInNewContext(code, { exports, require: (name) => { if (!mocks[name]) throw new Error(`Import inesperado: ${name}`); return mocks[name]; }, URLSearchParams, Date });
   return { component: new exports.DetailComponent(), auth, template: templates.get('DetailComponent'), navigate: (id) => routeCallback({ get: () => id }), isUnsubscribed: () => unsubscribed };
 }
+test('vista previa respeta modalidad, huéspedes y fechas', () => {
+  const h = mapDetailHarness();
+  h.component.property = { precio_noche: '15000', porcentaje_sena: '30', capacidad: 5, tipo_cobro: 'POR_NOCHE' };
+  h.component.from = '2027-01-01'; h.component.to = '2027-01-05';
+  h.component.guests = 1;
+  assert.equal(h.component.total, '60000.00');
+  h.component.guests = 3;
+  assert.equal(h.component.total, '60000.00');
+  h.component.property.tipo_cobro = 'POR_PERSONA';
+  assert.equal(h.component.total, '180000.00');
+  assert.equal(h.component.deposit, '54000.00');
+  assert.equal(h.component.validQuote, true);
+  h.component.guests = null;
+  assert.equal(h.component.validQuote, false);
+  h.component.guests = 6;
+  assert.equal(h.component.validQuote, false);
+  h.component.guests = 3; h.component.to = '2026-12-31';
+  assert.equal(h.component.validQuote, false);
+  h.component.to = '2027-02-30';
+  assert.equal(h.component.validQuote, false);
+  assert.match(h.template, /\/ persona \/ noche/);
+  assert.match(h.template, /\/ noche/);
+  const card = readFileSync(new URL('../src/app/shared.ts', import.meta.url), 'utf8');
+  assert.match(card, /tipo_cobro === 'POR_PERSONA'/);
+  assert.match(card, /\/ persona \/ noche/);
+});
 test('detalle usa fallback si faltan key o coordenadas y ante fallo de Maps', async () => {
   const h = mapDetailHarness(async () => { throw new Error('error'); });
   assert.match(h.template, /mapStatus !== 'unavailable'/);

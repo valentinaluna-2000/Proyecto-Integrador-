@@ -2,7 +2,7 @@ import { createHmac } from 'crypto';
 import { MercadoPagoPaymentGateway } from '../src/integrations/mercadopago/mercadopago.gateway';
 import { PaymentsService } from '../src/payments/payments.service';
 import { Reserva, Pago, Propiedad } from '../src/persistence/entities';
-import { Rol } from '../src/common/domain';
+import { Rol, quote, TipoCobro } from '../src/common/domain';
 const reservation = {
   id: 1,
   propiedad_id: 4,
@@ -45,6 +45,29 @@ function setup(status = 'approved', existing?: unknown) {
 }
 describe('Mercado Pago TEST', () => {
   const actor = { id: 7, role: Rol.CLIENTE } as any;
+  test('checkout usa la seña almacenada de una reserva por persona', async () => {
+    const amounts = quote('2027-01-01', '2027-01-05', '15000', '30', TipoCobro.POR_PERSONA, 3);
+    const s = setup();
+    const stored = { ...reservation, ...amounts, cliente_id: 7 };
+    s.db.manager.getRepository = (entity: unknown) => entity === Propiedad
+      ? { findOneByOrFail: jest.fn().mockResolvedValue({ id: 4, nombre: 'Casa' }) } as any
+      : { findOneBy: jest.fn().mockResolvedValue(stored) } as any;
+    const checkout = jest.fn().mockResolvedValue('https://checkout.invalid');
+    const service = new PaymentsService(s.db as any, { ...s.gateway, checkout } as any);
+    await service.checkout(1, actor);
+    expect(amounts).toEqual({ cantidad_noches: 4, importe_total: '180000.00', importe_sena: '54000.00' });
+    expect(checkout).toHaveBeenCalledWith(1, '54000.00', 'Casa');
+    expect(stored.importe_total).toBe('180000.00');
+  });
+  test('checkout de reserva histórica conserva su seña aunque cambie la modalidad', async () => {
+    const s = setup();
+    s.db.manager.getRepository = (entity: unknown) => entity === Propiedad
+      ? { findOneByOrFail: jest.fn().mockResolvedValue({ id: 4, nombre: 'Casa', tipo_cobro: 'POR_PERSONA', precio_noche: '999999' }) } as any
+      : { findOneBy: jest.fn().mockResolvedValue({ ...reservation, cliente_id: 7 }) } as any;
+    const checkout = jest.fn().mockResolvedValue('https://checkout.invalid');
+    await new PaymentsService(s.db as any, { ...s.gateway, checkout } as any).checkout(1, actor);
+    expect(checkout).toHaveBeenCalledWith(1, '300.00', 'Casa');
+  });
   test('procesa live_mode true consultado con cuenta de prueba verificada', async () => {
     const originalToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
     process.env.MERCADOPAGO_ACCESS_TOKEN = 'APP_USR-unit-test';

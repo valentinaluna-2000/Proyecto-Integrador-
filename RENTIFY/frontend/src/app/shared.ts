@@ -44,7 +44,7 @@ export class StatusComponent {
         {{ property().cantidad_banos }} {{ property().cantidad_banos === 1 ? 'baño' : 'baños' }}
       </p>
       <div class="card-bottom">
-        <strong>{{ money(property().precio_noche) }} <small>/ noche</small></strong
+        <strong>{{ money(property().precio_noche) }} <small>{{ property().tipo_cobro === 'POR_PERSONA' ? '/ persona / noche' : '/ noche' }}</small></strong
         ><span class="circle-arrow">↗</span>
       </div>
     </div></a
