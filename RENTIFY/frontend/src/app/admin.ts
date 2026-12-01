@@ -818,7 +818,14 @@ export class AdminPropertiesComponent implements OnInit {
             <label>{{ data.tipo_cobro === 'POR_PERSONA' ? 'Precio por persona y noche (ARS)' : 'Precio por noche (ARS)' }}
               <span class="input-affix">
                 <span aria-hidden="true">$</span>
-                <input name="precio" type="number" min="0.01" step="0.01" [(ngModel)]="data.precio_noche" required />
+                <input
+                  name="precio"
+                  type="text"
+                  inputmode="decimal"
+                  [ngModel]="priceDisplay"
+                  (ngModelChange)="onPriceInput($event)"
+                  pattern="(?=.*[1-9])(?:\\d+|\\d{1,3}(?:\\.\\d{3})+)(?:,\\d{1,2})?"
+                  required />
               </span>
             </label>
             <label>Seña (%)
@@ -958,6 +965,7 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
     porcentaje_sena: '30',
     estado: 'ACTIVA',
   };
+  priceDisplay = '50.000';
   images: any[] = [];
   pendingImages: File[] = [];
   blocks: any[] = [];
@@ -1044,6 +1052,7 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
     const p = await this.api.request<Property>(`/admin/properties/${this.id}`);
     this.images = p.imagenes;
     for (const key of Object.keys(this.data)) this.data[key] = (p as any)[key];
+    this.priceDisplay = this.formatPriceDisplay(this.data['precio_noche']);
     this.data['latitud'] = Number(p.latitud);
     this.data['longitud'] = Number(p.longitud);
     this.mapVisible = true;
@@ -1088,6 +1097,37 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
         this.createdDuringThisSession = false;
       }
     });
+  }
+  onPriceInput(value: string) {
+    const input = document.activeElement instanceof HTMLInputElement ? document.activeElement : undefined;
+    const cursor = input?.selectionStart ?? value.length;
+    const digitsBeforeCursor = value.slice(0, cursor).replace(/\D/g, '').length;
+    const decimalBeforeCursor = value.slice(0, cursor).includes(',');
+    const commaIndex = value.indexOf(',');
+    const integerPart = (commaIndex < 0 ? value : value.slice(0, commaIndex)).replace(/\D/g, '');
+    const decimalPart = commaIndex < 0 ? '' : value.slice(commaIndex + 1).replace(/\D/g, '').slice(0, 2);
+    const hasDecimalSeparator = commaIndex >= 0;
+    const formattedInteger = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const formatted = formattedInteger + (hasDecimalSeparator ? `,${decimalPart}` : '');
+    this.priceDisplay = formatted;
+    this.data['precio_noche'] = integerPart + (decimalPart ? `.${decimalPart}` : '');
+    if (input) {
+      input.value = formatted;
+      let nextCursor = 0;
+      let digits = 0;
+      while (nextCursor < formatted.length && digits < digitsBeforeCursor) {
+        if (/\d/.test(formatted[nextCursor])) digits++;
+        nextCursor++;
+      }
+      const formattedCommaIndex = formatted.indexOf(',');
+      if (decimalBeforeCursor && formattedCommaIndex >= 0) nextCursor = Math.max(nextCursor, formattedCommaIndex + 1);
+      input.setSelectionRange(nextCursor, nextCursor);
+    }
+  }
+  private formatPriceDisplay(value: unknown) {
+    const [integerPart = '', decimalPart] = String(value ?? '').replace(',', '.').split('.');
+    const formattedInteger = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return decimalPart === undefined ? formattedInteger : `${formattedInteger},${decimalPart}`;
   }
   upload(event: Event) {
     const input = event.target as HTMLInputElement;

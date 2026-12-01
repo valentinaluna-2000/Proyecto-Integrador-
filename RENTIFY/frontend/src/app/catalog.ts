@@ -466,6 +466,11 @@ export class CatalogComponent implements OnInit {
             <button class="full" [disabled]="busy || bookingForm.invalid || !calendarReady || !from || !to || available !== true">
               {{ busy ? 'Procesando…' : 'Reservar mi estadía' }} ↗
             </button>
+            @if (needsRegistration) {
+              <p class="small center registration-prompt" role="status">
+                Para reservar, <a routerLink="/auth/registro">creá una cuenta</a> y luego iniciá sesión.
+              </p>
+            }
             <p class="small muted center">
               Tenés 1 h 30 min para pagar la seña desde que creás la reserva.
             </p>
@@ -492,6 +497,7 @@ export class DetailComponent implements OnInit, OnDestroy {
   property?: Property;
   loading = true;
   busy = false;
+  needsRegistration = false;
   error = '';
   success = '';
   from = '';
@@ -645,9 +651,10 @@ export class DetailComponent implements OnInit, OnDestroy {
     };
     if (!this.auth.user()) {
       localStorage.setItem('rentify-intent', JSON.stringify(data));
-      await this.router.navigateByUrl('/auth/login');
+      this.needsRegistration = true;
       return;
     }
+    this.needsRegistration = false;
     this.busy = true;
     this.error = '';
     try {
