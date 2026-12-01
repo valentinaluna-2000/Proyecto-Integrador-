@@ -90,8 +90,25 @@ import { SimpleDatePickerComponent } from './simple-date-picker';
 
   <section class="home-section home-benefits guest-benefits">
     <span class="eyebrow">RENTIFY</span><h2>Todo lo que necesitás para reservar con confianza.</h2>
-    <div class="benefits"><p><b>Disponibilidad actualizada</b>Fechas claras antes de reservar.</p><p><b>Reservas seguras</b>Tu operación queda registrada y protegida.</p><p><b>Propiedades verificadas</b>Información completa de cada alojamiento.</p><p><b>Detalles transparentes</b>Precio, seña y políticas a la vista.</p></div>
-    <a routerLink="/propiedades" class="button">Explorar propiedades <span>↗</span></a>
+    <div class="benefits">
+      <article class="guest-benefit-card">
+        <span class="guest-benefit-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17M7.5 13h3M7.5 16.5h3"/></svg></span>
+        <b>Disponibilidad actualizada</b><p>Fechas claras antes de reservar.</p>
+      </article>
+      <article class="guest-benefit-card">
+        <span class="guest-benefit-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3 20 6v5.5c0 4.6-3.1 7.8-8 9.5-4.9-1.7-8-4.9-8-9.5V6l8-3Z"/><path d="m8.5 12 2.3 2.3 4.8-5"/></svg></span>
+        <b>Reservas seguras</b><p>Tu operación queda registrada y protegida.</p>
+      </article>
+      <article class="guest-benefit-card">
+        <span class="guest-benefit-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m12 2.8 2.5 1.5 2.9-.1 1.2 2.6 2.4 1.7-.7 2.8.7 2.8-2.4 1.7-1.2 2.6-2.9-.1-2.5 1.5-2.5-1.5-2.9.1-1.2-2.6L3 14.1l.7-2.8L3 8.5l2.4-1.7 1.2-2.6 2.9.1L12 2.8Z"/><path d="m8.5 11.8 2.2 2.2 4.8-4.8"/></svg></span>
+        <b>Propiedades verificadas</b><p>Información completa de cada alojamiento.</p>
+      </article>
+      <article class="guest-benefit-card">
+        <span class="guest-benefit-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.7"/></svg></span>
+        <b>Detalles transparentes</b><p>Precio, seña y políticas a la vista.</p>
+      </article>
+    </div>
+    <a routerLink="/propiedades" class="button guest-benefits-cta">Explorar propiedades <span>↗</span></a>
   </section>`,
 })
 export class HomeComponent implements OnInit, OnDestroy {

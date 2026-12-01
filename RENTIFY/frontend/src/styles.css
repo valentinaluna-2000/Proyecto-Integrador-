@@ -2701,9 +2701,45 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
   border-radius: var(--radius-xl);
   background: color-mix(in srgb, var(--surface-secondary) 76%, white);
 }
-.guest-benefits .benefits { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
-.guest-benefits .benefits p { line-height: 1.6; }
+.guest-benefits > h2::after {
+  display: block;
+  width: 44px;
+  height: 3px;
+  margin-top: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--rentify-lemon);
+  content: "";
+}
+.guest-benefits .benefits { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.guest-benefit-card {
+  min-width: 0;
+  padding: 22px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-secondary);
+  transition: transform var(--motion-fast) var(--motion-ease-out), box-shadow var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+.guest-benefit-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 18px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--rentify-lemon);
+  color: var(--rentify-primary);
+}
+.guest-benefit-icon svg { width: 24px; height: 24px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+.guest-benefit-card b { margin-bottom: 6px; }
+.guest-benefit-card p { line-height: 1.6; }
 .guest-benefits > .button { margin-top: 8px; }
+.guest-benefits-cta span { display: inline-block; transition: transform var(--motion-fast) var(--motion-ease-out); }
+@media (hover: hover) {
+  .guest-benefit-card:hover { transform: translateY(-4px); border-color: var(--rentify-accent); box-shadow: var(--shadow-card); }
+  .guest-benefits > .guest-benefits-cta:hover { background: var(--rentify-primary-hover); }
+  .guest-benefits-cta:hover span { transform: translateX(3px); }
+}
 /* Search and property detail: browsing remains visual while booking stays operational. */
 .catalog-page { padding-top: 48px; }
 .catalog-page .section-heading { align-items: end; }
@@ -3225,8 +3261,11 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
   .guest-home-visual img,
   .guest-home-caption,
   .guest-home-carousel-controls button,
-  .guest-how .step-card {
+  .guest-how .step-card,
+  .guest-benefit-card,
+  .guest-benefits-cta span {
     transition: none;
   }
   .guest-how .step-card:hover { transform: none; }
+  .guest-benefit-card:hover { transform: none; }
 }
