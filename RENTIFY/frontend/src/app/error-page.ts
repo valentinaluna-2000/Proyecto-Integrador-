@@ -6,6 +6,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
   imports: [RouterLink],
   template: `<section class="page error-page" aria-labelledby="error-title">
     <div class="error-page__content">
+      <span class="error-page__eyebrow">Error</span>
       <p class="error-page__code">{{ code }}</p>
       <svg class="error-page__illustration" viewBox="0 0 200 130" aria-hidden="true" focusable="false">
         <circle cx="100" cy="65" r="54" fill="var(--surface-secondary)" />

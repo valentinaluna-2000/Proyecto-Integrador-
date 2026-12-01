@@ -3133,6 +3133,7 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
 .property-editor-page .editor-layout h3 { margin-top: 28px; }
 .error-page { display: grid; place-items: center; min-height: min(70vh, 700px); text-align: center; padding-block: 56px; }
 .error-page__content { display: grid; justify-items: center; max-width: 480px; }
+.error-page__eyebrow { margin-bottom: 8px; color: var(--color-text-secondary); font-size: 0.875rem; font-weight: 700; }
 .error-page__code { margin: 0; color: var(--rentify-primary); font-family: var(--font-display); font-weight: 700; font-size: clamp(5rem, 18vw, 9rem); line-height: 1; }
 .error-page__illustration { width: min(190px, 44vw); height: auto; margin: 12px 0; }
 .error-page h1 { margin: 0; }
