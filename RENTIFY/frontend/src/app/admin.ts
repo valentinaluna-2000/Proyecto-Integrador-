@@ -290,7 +290,7 @@ export class AdminPropertiesComponent implements OnInit {
 @Component({
   standalone: true,
   imports: [FormsModule, RouterLink, StatusComponent, ExpandingTextareaDirective, SimpleDatePickerComponent],
-  template: `<div class="page property-editor-page">
+  template: `<div class="page property-editor-page" [class.property-editor-page--create]="!id">
     <a routerLink="/admin/propiedades" class="back">← Propiedades</a>
     <h1>{{ id ? 'Editar propiedad' : 'Nuevo lugar, nuevas historias' }}</h1>
     <app-status [loading]="loading" [error]="error" [success]="success" />
@@ -366,13 +366,13 @@ export class AdminPropertiesComponent implements OnInit {
                 max="36"
                 [(ngModel)]="data.limite_meses_reserva"
                 required /></label
-            ><label
+            ><label class="time-picker-label" (click)="openTimePicker($event)"
               >Hora de ingreso<input
                 name="checkin"
                 type="time"
                 [(ngModel)]="data.hora_checkin"
                 required /></label
-            ><label
+            ><label class="time-picker-label" (click)="openTimePicker($event)"
               >Hora de egreso<input
                 name="checkout"
                 type="time"
@@ -392,24 +392,18 @@ export class AdminPropertiesComponent implements OnInit {
           </div>
           <h3>Precio y disponibilidad</h3>
           <div class="form-grid">
-            <label
-              >Precio por noche (ARS)<input
-                name="precio"
-                type="number"
-                min="0.01"
-                step="0.01"
-                [(ngModel)]="data.precio_noche"
-                required /></label
-            ><label
-              >Seña (%)<input
-                name="sena"
-                type="number"
-                min="0.01"
-                max="100"
-                step="0.01"
-                [(ngModel)]="data.porcentaje_sena"
-                required
-            /></label>
+            <label>Precio por noche (ARS)
+              <span class="input-affix">
+                <span aria-hidden="true">$</span>
+                <input name="precio" type="number" min="0.01" step="0.01" [(ngModel)]="data.precio_noche" required />
+              </span>
+            </label>
+            <label>Seña (%)
+              <span class="input-affix input-affix--suffix">
+                <input name="sena" type="number" min="0.01" max="100" step="0.01" [(ngModel)]="data.porcentaje_sena" required />
+                <span aria-hidden="true">%</span>
+              </span>
+            </label>
           </div>
           <label
             >Estado<select name="estado" [(ngModel)]="data.estado">
@@ -534,6 +528,21 @@ export class PropertyEditorComponent implements OnInit {
   success = '';
   get checkoutMinimum() {
     return this.data['hora_checkin'] >= '12:00' ? '00:00' : this.data['hora_checkin'];
+  }
+  openTimePicker(event: MouseEvent) {
+    if (event.target !== event.currentTarget) return;
+    const input = (event.currentTarget as HTMLLabelElement).querySelector<HTMLInputElement>('input[type="time"]');
+    if (!input) return;
+    const picker = input as HTMLInputElement & { showPicker?: () => void };
+    if (picker.showPicker) {
+      try {
+        picker.showPicker();
+        return;
+      } catch {
+        // El navegador puede bloquear showPicker; el input conserva su foco nativo.
+      }
+    }
+    input.focus();
   }
   async ngOnInit() {
     if (this.id) {

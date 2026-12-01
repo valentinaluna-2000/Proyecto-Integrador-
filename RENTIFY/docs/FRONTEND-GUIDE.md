@@ -16,7 +16,7 @@
 | Perfil y reservas cliente | `account.ts` |
 | Administración | `admin.ts` |
 | Navbar/footer | `app.ts` |
-| Logo | `public/branding/rentify-logo.png` |
+| Logo | `public/branding/rentify-logo.webp` |
 | Paleta/theme | `src/styles.css` |
 
 Los formularios usan `FormsModule` y `[(ngModel)]`. El calendario recibe `propertyId`, límite, ingreso y egreso; emite `selected` al detalle. Sus reglas puras son testeables sin navegador. Cambiá color mediante `--rentify-primary`, `--rentify-secondary`, `--rentify-accent` y `--rentify-background`, no agregando colores dispersos.
