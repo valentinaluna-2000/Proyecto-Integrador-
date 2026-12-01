@@ -508,8 +508,14 @@ export class DetailComponent implements OnInit, OnDestroy {
   private routeSubscription?: { unsubscribe(): void };
   private propertyVersion = 0;
   propertyTypeLabel(type: string) {
-    return type ? type.charAt(0).toUpperCase() + type.slice(1).toLowerCase() : '';
-  }
+    const labels: Record<string, string> = {
+      cabaña: 'CABAÑA',
+      quinta: 'QUINTA',
+      departamento: 'DEPARTAMENTO',
+      casa: 'CASA',
+    };
+    const normalizedType = type?.trim().toLocaleLowerCase('es');
+    return normalizedType ? labels[normalizedType] || normalizedType.toLocaleUpperCase('es') : '';  }
   money = money;
   get nights() {
     return this.from && this.to
