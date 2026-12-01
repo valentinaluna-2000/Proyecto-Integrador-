@@ -145,7 +145,7 @@ export class CatalogComponent implements OnInit {
     @if (property; as p) {
       <div class="detail-heading">
         <div>
-          <span class="eyebrow">{{ p.tipo }} · {{ p.capacidad }} HUÉSPEDES</span>
+          <span class="eyebrow">{{ p.tipo.toUpperCase() }} · {{ p.capacidad }} HUÉSPEDES</span>
           <h1>{{ p.nombre }}</h1>
           <p class="muted">⌖ {{ p.direccion }}</p>
         </div>
@@ -177,19 +177,19 @@ export class CatalogComponent implements OnInit {
             </p>
             <p class="muted small">Podés reservar con hasta {{ p.limite_meses_reserva }} meses de anticipación.</p>
           </section>
-          <section class="detail-section">
+          <section class="detail-section map-section">
             <h2>Por acá vas a estar</h2>
             <p>{{ p.direccion }}</p>
             @if (mapUrl) {
-              <iframe
-                title="Ubicación de la propiedad en Google Maps"
-                [src]="mapUrl"
-                width="100%"
-                height="310"
-                loading="lazy"
-                referrerpolicy="no-referrer-when-downgrade"
-                (error)="mapUrl = null"
-              ></iframe>
+              <div class="property-map-frame">
+                <iframe
+                  title="Ubicación de la propiedad en Google Maps"
+                  [src]="mapUrl"
+                  loading="lazy"
+                  referrerpolicy="no-referrer-when-downgrade"
+                  (error)="mapUrl = null"
+                ></iframe>
+              </div>
             } @else {
               <p class="notice">
                 El mapa no está disponible. Podés consultar la dirección indicada arriba.

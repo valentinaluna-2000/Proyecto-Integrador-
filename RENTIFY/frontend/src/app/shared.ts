@@ -32,7 +32,7 @@ export class StatusComponent {
         [alt]="property().nombre"
         loading="lazy"
         (error)="fallback($event)"
-      /><span class="pill">{{ property().tipo }}</span>
+      /><span class="pill">{{ property().tipo.toUpperCase() }}</span>
     </div>
     <div class="property-content">
       <div class="muted small">{{ property().direccion }}</div>

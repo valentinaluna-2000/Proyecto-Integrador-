@@ -89,10 +89,10 @@ export class CancelDto {
   es_excepcional?: boolean;
 }
 export class PropertyDto {
-  @ApiProperty() @Transform(trim) @IsString() @MinLength(3) @MaxLength(120) nombre!: string;
+  @ApiProperty() @Transform(trim) @IsString() @MinLength(1) @MaxLength(120) nombre!: string;
   @ApiProperty() @IsIn(['casa', 'departamento', 'cabaña', 'quinta']) tipo!: string;
-  @ApiProperty() @Transform(trim) @IsString() @MinLength(10) @MaxLength(5000) descripcion!: string;
-  @ApiProperty() @Transform(trim) @IsString() @MinLength(5) @MaxLength(250) direccion!: string;
+  @ApiProperty() @Transform(trim) @IsString() @MinLength(1) @MaxLength(5000) descripcion!: string;
+  @ApiProperty() @Transform(trim) @IsString() @MinLength(1) @MaxLength(250) direccion!: string;
   @ApiProperty() @IsNumber() @Min(-90) @Max(90) latitud!: number;
   @ApiProperty() @IsNumber() @Min(-180) @Max(180) longitud!: number;
   @ApiProperty() @IsInt() @Min(1) @Max(100) capacidad!: number;

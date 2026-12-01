@@ -2553,11 +2553,33 @@ footer strong {
   overscroll-behavior-x: contain;
 }
 .property-detail-page .gallery img { min-width: min(48%, 620px); scroll-snap-align: start; }
-.property-detail-page .detail-layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 390px); gap: clamp(28px, 5vw, 64px); }
+.property-detail-page .detail-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 390px);
+  align-items: start;
+  gap: clamp(28px, 5vw, 64px);
+}
+.property-detail-page .detail-layout > :first-child { min-width: 0; }
 .property-detail-page .detail-section { padding-bottom: 34px; }
 .property-detail-page .detail-section h2 { margin-top: 0; }
+.property-detail-page .map-section { min-width: 0; }
+.property-detail-page .property-map-frame {
+  width: 100%;
+  height: clamp(260px, 30vw, 360px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-secondary);
+  line-height: 0;
+}
+.property-detail-page .property-map-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  vertical-align: top;
+}
 .property-detail-page .amenities span { border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); }
-.property-detail-page .booking-card { top: 18px; border-color: color-mix(in srgb, var(--rentify-primary) 15%, var(--line)); }
+.property-detail-page .booking-card { top: 18px; align-self: start; border-color: color-mix(in srgb, var(--rentify-primary) 15%, var(--line)); }
 .property-detail-page .booking-card > .price { display: block; font-size: 28px; }
 .property-detail-page .booking-card .full { min-height: 50px; }
 .property-detail-page .available,
@@ -2644,8 +2666,61 @@ footer strong {
 .property-editor-page .editor-layout h3 { margin-top: 28px; }
 .property-editor-page .image-manager > div { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-md); }
 .property-editor-page .image-manager img { height: 130px; }
+.property-editor-page .pending-image-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.property-editor-page .pending-image-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.property-editor-page .pending-image-list li > span { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.property-editor-page .pending-image-list .text-button { flex: 0 0 auto; padding: 4px 8px; }
 .property-editor-page .blocked-row { border-color: var(--line); }
-.property-editor-page .upload input { min-height: 44px; padding: 10px; }
+.property-editor-page .property-image-picker {
+  position: relative;
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: hidden;
+  border: 1px dashed color-mix(in srgb, var(--rentify-primary) 35%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-sage) 9%, var(--surface));
+  cursor: pointer;
+  transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease;
+}
+.property-editor-page .property-image-picker:hover {
+  border-color: var(--rentify-primary);
+  background: color-mix(in srgb, var(--color-sage) 16%, var(--surface));
+}
+.property-editor-page .property-image-picker:focus-within {
+  outline: 3px solid color-mix(in srgb, var(--rentify-primary) 22%, transparent);
+  outline-offset: 2px;
+}
+.property-editor-page .property-image-picker__button {
+  display: inline-flex;
+  min-height: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 8px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--rentify-primary);
+  color: var(--color-on-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+.property-editor-page .property-image-picker__hint { color: var(--text-secondary); font-size: 12px; font-weight: 500; }
+.property-editor-page .property-image-picker input[type='file'] {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.property-editor-page .property-image-picker input[type='file']:disabled { cursor: not-allowed; }
+.property-editor-page .property-image-picker:has(input:disabled) { cursor: not-allowed; opacity: 0.6; }
 .transactions-page > .small { max-width: 80ch; }
 .admin-reports .admin-report-context { text-align: right; }
 
