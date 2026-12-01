@@ -12,8 +12,16 @@ const ts = require('typescript');
 function mapsHarness() {
   const scripts = [], maps = [], markers = [];
   const window = {};
-  class Map { constructor(element, options) { maps.push({ element, options }); } }
-  class AdvancedMarkerElement { constructor(options) { this.map = options.map; markers.push({ marker: this, options }); } }
+  class Map {
+    constructor(element, options) { this.handlers = {}; maps.push({ element, options, map: this }); }
+    addListener(event, callback) { this.handlers[event] = callback; return { remove: () => { delete this.handlers[event]; } }; }
+    setCenter(position) { this.center = position; }
+  }
+  class AdvancedMarkerElement {
+    constructor(options) { this.map = options.map; this.position = options.position; this.handlers = {}; markers.push({ marker: this, options }); }
+    addEventListener(event, callback) { this.handlers[event] = callback; }
+    removeEventListener(event) { delete this.handlers[event]; }
+  }
   window.google = { maps: { importLibrary: async (name) => name === 'maps' ? { Map } : { AdvancedMarkerElement } } };
   const document = { createElement: () => ({ remove() { this.removed = true; } }), head: { appendChild: (script) => scripts.push(script) } };
   const source = readFileSync(new URL('../src/app/google-maps.ts', import.meta.url), 'utf8');
@@ -65,6 +73,74 @@ test('Maps notifica fallos de autenticación y permite desuscribirse', async () 
   unsubscribe(); h.window.gm_authFailure();
   assert.equal(failures, 1);
   h.window.rentifyMapsReady(); await pending;
+});
+test('selector mueve un único marcador y notifica clic, arrastre y limpieza', async () => {
+  const h = mapsHarness(); const selected = [];
+  const pending = h.exports.createLocationSelector({}, { lat: -31, lng: -64 }, 'demo-test', (position) => selected.push(position));
+  h.window.rentifyMapsReady(); const selector = await pending;
+  assert.equal(h.markers.length, 1);
+  assert.equal(h.markers[0].options.gmpDraggable, true);
+  h.maps[0].map.handlers.click({ latLng: { lat: () => -34, lng: () => -58 } });
+  assert.equal(selected[0].lat, -34); assert.equal(h.markers[0].marker.position.lng, -58);
+  h.markers[0].marker.position = { lat: -35, lng: -59 };
+  h.markers[0].marker.handlers['gmp-dragend']();
+  assert.equal(selected[1].lat, -35); assert.equal(selected[1].lng, -59);
+  selector.setPosition({ lat: 0, lng: 0 }); assert.equal(h.maps[0].map.center.lat, 0);
+  selector.destroy(); assert.equal(h.markers[0].marker.map, null);
+  assert.equal(h.maps[0].map.handlers.click, undefined);
+  assert.equal(h.markers[0].marker.handlers['gmp-dragend'], undefined);
+});
+
+function locationEditorHarness(id = 0, failMap = false) {
+  const tokens = { Api: class Api {}, Auth: class Auth {}, ActivatedRoute: class ActivatedRoute {}, Router: class Router {} };
+  class NgZone { run(callback) { return callback(); } }
+  const calls = [], positions = []; let selected, destroyed = 0, initial;
+  const selector = { setPosition: (position) => positions.push(position), destroy: () => { destroyed++; } };
+  const api = { request: async (path, method, body) => {
+    calls.push({ path, method, body });
+    if (path.endsWith('/blocked-periods')) return [];
+    return { latitud: '-34.123', longitud: '-58.456', imagenes: [] };
+  } };
+  const route = { snapshot: { paramMap: { get: () => String(id) } } };
+  const services = new Map([[tokens.Api, api], [tokens.Auth, { mapsJavascriptKey: 'demo-test' }], [tokens.ActivatedRoute, route], [tokens.Router, { navigate: async () => true }], [NgZone, new NgZone()]]);
+  const templates = new Map(), geo = mapsHarness().exports;
+  const mocks = {
+    '@angular/core': { Component: (metadata) => (target) => { templates.set(target.name, metadata.template); }, Directive: () => () => {}, HostListener: () => () => {}, ViewChild: () => () => {}, NgZone, inject: (token) => services.get(token) },
+    '@angular/forms': { FormsModule: class {} },
+    '@angular/router': { ...tokens, RouterLink: class {} },
+    './core': { ...tokens, message: (error) => error.message, money: () => '', dateLabel: () => '' },
+    './shared': { StatusComponent: class {} },
+    './google-maps': { numericCoordinates: geo.numericCoordinates, onMapFailure: () => () => {}, createLocationSelector: async (_element, position, _key, callback) => { initial = position; selected = callback; if (failMap) throw new Error('fallo'); return selector; } },
+  };
+  const source = readFileSync(new URL('../src/app/admin.ts', import.meta.url), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, useDefineForClassFields: false } }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports, require: (name) => { if (!mocks[name]) throw new Error(`Import inesperado: ${name}`); return mocks[name]; }, URL, Date });
+  return { component: new exports.PropertyEditorComponent(), calls, positions, template: templates.get('PropertyEditorComponent'), select: (point) => selected(point), getInitial: () => initial, getDestroyed: () => destroyed };
+}
+test('alta no guarda Córdoba por defecto, permite inputs manuales y tolera fallo Maps', async () => {
+  const h = locationEditorHarness(0, true);
+  assert.match(h.template, /min="-90" max="90"/); assert.match(h.template, /min="-180" max="180"/);
+  await h.component.initializeLocationMap({});
+  assert.equal(h.component.mapUnavailable, true);
+  assert.equal(h.component.data.latitud, null); assert.equal(h.component.data.longitud, null);
+  await h.component.save(); assert.equal(h.calls.length, 0);
+  h.component.data.latitud = -31; h.component.data.longitud = -64;
+  await h.component.save(); assert.equal(h.calls[0].method, 'POST');
+});
+test('edición centra coordenadas guardadas y sincroniza selección e inputs válidos', async () => {
+  const h = locationEditorHarness(42);
+  await h.component.ngOnInit();
+  assert.equal(h.component.mapVisible, true);
+  await h.component.initializeLocationMap({});
+  assert.equal(h.getInitial().lat, -34.123); assert.equal(h.getInitial().lng, -58.456);
+  h.select({ lat: -33, lng: -60 });
+  assert.equal(h.component.data.latitud, -33); assert.equal(h.component.data.longitud, -60);
+  h.component.data.latitud = -32; h.component.coordinatesChanged();
+  assert.equal(h.positions.at(-1).lat, -32);
+  const count = h.positions.length;
+  h.component.data.longitud = 181; h.component.coordinatesChanged(); assert.equal(h.positions.length, count);
+  h.component.ngOnDestroy(); assert.equal(h.getDestroyed(), 1);
 });
 
 function mapDetailHarness(createMap = async () => ({ map: {} })) {

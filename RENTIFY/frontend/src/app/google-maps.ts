@@ -1,6 +1,6 @@
-type Coordinates = { lat: number; lng: number };
-type MapInstance = object;
-type MarkerInstance = { map: MapInstance | null };
+export type Coordinates = { lat: number; lng: number };
+type MapInstance = { addListener(event: string, callback: (event: { latLng?: { lat(): number; lng(): number } }) => void): { remove(): void }; setCenter(position: Coordinates): void };
+type MarkerInstance = { map: MapInstance | null; position?: Coordinates | { lat(): number; lng(): number }; addEventListener(type: string, listener: () => void): void; removeEventListener(type: string, listener: () => void): void };
 type MapsApi = {
   importLibrary(name: 'maps'): Promise<{ Map: new (element: HTMLElement, options: object) => MapInstance }>;
   importLibrary(name: 'marker'): Promise<{ AdvancedMarkerElement: new (options: object) => MarkerInstance }>;
@@ -64,4 +64,32 @@ export async function createPropertyMap(element: HTMLElement, position: Coordina
   const [{ Map }, { AdvancedMarkerElement }] = await Promise.all([api.importLibrary('maps'), api.importLibrary('marker')]);
   const map = new Map(element, { center: position, zoom: 14, mapId: 'DEMO_MAP_ID' });
   return new AdvancedMarkerElement({ map, position });
+}
+
+export function numericCoordinates(lat: unknown, lng: unknown): Coordinates | null {
+  if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+  return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 ? { lat, lng } : null;
+}
+
+export async function createLocationSelector(element: HTMLElement, position: Coordinates, key: string, onSelect: (position: Coordinates) => void) {
+  const api = await loadGoogleMaps(key);
+  const [{ Map }, { AdvancedMarkerElement }] = await Promise.all([api.importLibrary('maps'), api.importLibrary('marker')]);
+  const map = new Map(element, { center: position, zoom: 14, mapId: 'DEMO_MAP_ID' });
+  const marker = new AdvancedMarkerElement({ map, position, gmpDraggable: true, title: 'Ubicación del alojamiento; arrastrá para ajustar' });
+  const click = map.addListener('click', (event) => {
+    if (!event.latLng) return;
+    const selected = numericCoordinates(event.latLng.lat(), event.latLng.lng());
+    if (selected) { marker.position = selected; onSelect(selected); }
+  });
+  const drag = () => {
+    const current = marker.position;
+    if (!current) return;
+    const selected = numericCoordinates(typeof current.lat === 'function' ? current.lat() : current.lat, typeof current.lng === 'function' ? current.lng() : current.lng);
+    if (selected) onSelect(selected);
+  };
+  marker.addEventListener('gmp-dragend', drag);
+  return {
+    setPosition(selected: Coordinates) { marker.position = selected; map.setCenter(selected); },
+    destroy() { click.remove(); marker.removeEventListener('gmp-dragend', drag); marker.map = null; },
+  };
 }
