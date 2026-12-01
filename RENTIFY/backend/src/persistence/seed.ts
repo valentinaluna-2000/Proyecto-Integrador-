@@ -241,6 +241,7 @@ export async function runSeed() {
           fecha_desde: from,
           fecha_hasta: to,
           cantidad_huespedes: 2,
+          tipo_cobro_aplicado: p.tipo_cobro,
           fecha_creacion: new Date(),
           fecha_vencimiento_temporal: new Date(Date.now() + 90 * 60000),
           estado: index === 3 ? 'CANCELADA' : 'CONFIRMADA',

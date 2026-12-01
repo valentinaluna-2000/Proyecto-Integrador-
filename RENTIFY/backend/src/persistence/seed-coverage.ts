@@ -79,6 +79,7 @@ export async function ensureDemoCoverage(tx: EntityManager, ownerId: number, cli
         fecha_desde: from,
         fecha_hasta: to,
         cantidad_huespedes: Math.min(2, property.capacidad),
+        tipo_cobro_aplicado: property.tipo_cobro,
         fecha_creacion: created.toJSDate(),
         fecha_vencimiento_temporal: created.plus({ minutes: 90 }).toJSDate(),
         estado: scenario.state,
