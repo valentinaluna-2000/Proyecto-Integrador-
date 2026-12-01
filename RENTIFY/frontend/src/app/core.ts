@@ -76,14 +76,14 @@ export class Auth {
   ready = signal(false);
   configError = signal('');
   client?: SupabaseClient;
-  mapsKey = '';
+  mapsJavascriptKey = '';
   recoverySession = signal(false);
   async init() {
     try {
       const local = await fetch('/config.json').then((r) => r.json());
       this.api.base = local.apiUrl || '/api';
       const config = await this.api.request('/config');
-      this.mapsKey = config.googleMapsKey;
+      this.mapsJavascriptKey = config.googleMapsJavascriptKey || '';
       if (!config.supabaseUrl || !config.supabaseAnonKey)
         throw new Error('Falta configurar Supabase en el servidor.');
       this.client = createClient(config.supabaseUrl, config.supabaseAnonKey, {

@@ -1,9 +1,10 @@
-import { AfterViewInit, Component, Directive, ElementRef, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
+import { AfterViewInit, Component, Directive, ElementRef, HostListener, inject, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { Api, Auth, Page, Property, message, money, dateLabel } from './core';
 import { StatusComponent } from './shared';
 import { SimpleDatePickerComponent } from './simple-date-picker';
+import { createLocationSelector, numericCoordinates, onMapFailure, Coordinates } from './google-maps';
 
 @Directive({ selector: 'textarea.expanding-textarea', standalone: true })
 export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
@@ -28,6 +29,261 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
 }
 @Component({
   standalone: true,
+imports: [RouterLink, StatusComponent],
+  template: `<div class="page admin-view admin-dashboard admin-dashboard-home">
+    <div class="admin-page-heading">
+      <div>
+        <span class="eyebrow">VISTA GENERAL</span>
+        <h1>Hola, {{ auth.user()?.nombre }}</h1>
+        <p>Agenda próxima, pendientes y actividad reciente de tus alojamientos.</p>
+      </div>
+      <a routerLink="/admin/propiedades/nueva" class="button admin-primary-action">Nueva propiedad <span aria-hidden="true">+</span></a>
+    </div>
+    <app-status [error]="error" [loading]="loading" />
+    @if (!loading && !error) {
+      <section class="admin-dashboard__metrics" aria-label="Pendientes operativos">
+        <div class="metric-grid">
+          <article class="admin-metric admin-metric--reservations">
+            <small>MOVIMIENTOS EN 7 DÍAS</small><strong>{{ upcomingEvents.length }}</strong><span>Ingresos y egresos próximos</span>
+          </article>
+          <article class="admin-metric admin-metric--income">
+            <small>RESERVAS TEMPORALES</small><strong>{{ pendingReservations.length }}</strong><span>Pendientes de confirmación</span>
+          </article>
+          <article class="admin-metric admin-metric--occupancy">
+            <small>PAGOS A REVISAR</small><strong>{{ paymentsToReview.length }}</strong><span>Requieren conciliación</span>
+          </article>
+          <article class="admin-metric admin-metric--cancellations">
+            <small>REINTEGROS A REVISAR</small><strong>{{ refundsToReview.length }}</strong><span>Cancelaciones con pago aprobado</span>
+          </article>
+        </div>
+      </section>
+      <div class="admin-dashboard-operations">
+        <article class="surface admin-dashboard__report-card">
+          <div class="admin-report-heading"><div><span class="eyebrow">AGENDA</span><h2>Próximos ingresos y egresos</h2></div><span class="admin-report-context">Próximos 7 días</span></div>
+          @if (upcomingEvents.length) {
+            <div class="admin-dashboard-list">
+              @for (event of upcomingEvents; track event.key) {
+                <a class="admin-dashboard-list-item" [routerLink]="['/admin/reservas', event.reservation.id]">
+                  <span class="admin-dashboard-list-date">{{ date(event.date) }}</span>
+                  <span class="admin-dashboard-list-main"><strong>{{ event.type }} · {{ event.reservation.propiedad_nombre }}</strong><small>Reserva #{{ event.reservation.id }} · {{ event.reservation.estado }}</small></span>
+                  <span class="admin-dashboard-list-arrow" aria-hidden="true">↗</span>
+                </a>
+              }
+            </div>
+          } @else {
+            <p class="empty">No hay ingresos o egresos programados para los próximos 7 días.</p>
+          }
+        </article>
+        <article class="surface admin-dashboard__report-card">
+          <div class="admin-report-heading"><div><span class="eyebrow">PARA RESOLVER</span><h2>Pendientes de acción</h2></div><span class="admin-report-context">{{ dashboardTasks.length }} pendientes</span></div>
+          @if (dashboardTasks.length) {
+            <div class="admin-dashboard-list">
+              @for (task of dashboardTasks; track task.key) {
+                <a class="admin-dashboard-list-item" [routerLink]="task.link">
+                  <span class="admin-dashboard-task-dot" [attr.data-kind]="task.kind"></span>
+                  <span class="admin-dashboard-list-main"><strong>{{ task.title }}</strong><small>{{ task.description }}</small></span>
+                  <span class="admin-dashboard-list-arrow" aria-hidden="true">↗</span>
+                </a>
+              }
+            </div>
+          } @else {
+            <p class="empty">No hay acciones pendientes.</p>
+          }
+        </article>
+      </div>
+      <article class="surface admin-dashboard__report-card admin-dashboard-activity">
+        <div class="admin-report-heading"><div><span class="eyebrow">ÚLTIMOS MOVIMIENTOS</span><h2>Actividad reciente</h2></div><span class="admin-report-context">Reservas, pagos y cancelaciones</span></div>
+        @if (recentActivity.length) {
+          <div class="admin-dashboard-list">
+            @for (item of recentActivity; track item.key) {
+              <a class="admin-dashboard-list-item" [routerLink]="['/admin/reservas', item.reservationId]">
+                <span class="admin-dashboard-activity-kind" [attr.data-kind]="item.kind">{{ item.kindLabel }}</span>
+                <span class="admin-dashboard-list-main"><strong>{{ item.title }}</strong><small>{{ item.description }}</small></span>
+                <time>{{ date(item.date) }}</time>
+                <span class="admin-dashboard-list-arrow" aria-hidden="true">↗</span>
+              </a>
+            }
+          </div>
+        } @else {
+          <p class="empty">Todavía no hay actividad registrada.</p>
+        }
+      </article>
+    }
+  </div>`,
+})
+export class AdminDashboardComponent implements OnInit {
+  api = inject(Api);
+  auth = inject(Auth);
+  reservations: any[] = [];
+  payments: any[] = [];
+  cancellations: any[] = [];
+  loading = true;
+  error = '';
+  date = dateLabel;
+
+  async ngOnInit() {
+    try {
+      const [reservationPage, payments, cancellations] = await Promise.all([
+        this.api.request<Page<any>>('/admin/reservations?page=1&limit=100'),
+        this.api.request<any[]>('/admin/payments'),
+        this.api.request<any[]>('/admin/cancellations'),
+      ]);
+      this.reservations = reservationPage.items;
+      this.payments = payments;
+      this.cancellations = cancellations;
+    } catch (error) {
+      this.error = message(error);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  get pendingReservations() {
+    const now = Date.now();
+    return this.reservations.filter(
+      (reservation) =>
+        reservation.estado === 'TEMPORAL' &&
+        new Date(reservation.fecha_vencimiento_temporal).getTime() > now,
+    );
+  }
+
+  get paymentsToReview() {
+    return this.payments.filter((payment) => payment.requiere_revision);
+  }
+
+  get refundsToReview() {
+    return this.cancellations.filter((cancellation) => cancellation.requiere_reintegro);
+  }
+
+  get upcomingEvents() {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const lastDay = new Date(today);
+    lastDay.setDate(lastDay.getDate() + 7);
+    const start = this.dateInputValue(today);
+    const end = this.dateInputValue(lastDay);
+    return this.reservations
+      .filter((reservation) => reservation.estado === 'CONFIRMADA')
+      .flatMap((reservation) => [
+        { key: `${reservation.id}-ingreso`, date: reservation.fecha_desde, type: 'Ingreso', reservation },
+        { key: `${reservation.id}-egreso`, date: reservation.fecha_hasta, type: 'Egreso', reservation },
+      ])
+      .filter((event) => event.date >= start && event.date < end)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.reservation.id - b.reservation.id)
+      .slice(0, 8);
+  }
+
+  get dashboardTasks() {
+    type Task = {
+      key: string;
+      kind: string;
+      title: string;
+      property: string;
+      actions: Set<string>;
+      link: (string | number)[];
+    };
+    const byReservation = new Map<number, Task>();
+    const addAction = (
+      reservationId: number,
+      property: string,
+      action: string,
+      kind: string,
+    ) => {
+      let task = byReservation.get(reservationId);
+      if (!task) {
+        task = {
+          key: `reservation-${reservationId}`,
+          kind,
+          title: `Reserva #${reservationId}`,
+          property,
+          actions: new Set<string>(),
+          link: ['/admin/reservas', reservationId],
+        };
+        byReservation.set(reservationId, task);
+      }
+      if (task.actions.size > 0 && task.kind !== kind) task.kind = 'combined';
+      else if (task.actions.size === 0) task.kind = kind;
+      task.actions.add(action);
+    };
+
+    for (const reservation of this.pendingReservations) {
+      addAction(
+        reservation.id,
+        reservation.propiedad_nombre,
+        `Confirmar reserva · vence ${this.date(reservation.fecha_vencimiento_temporal)}`,
+        'reservation',
+      );
+    }
+    for (const payment of this.paymentsToReview) {
+      addAction(
+        payment.reserva_id,
+        payment.propiedad_nombre,
+        `Conciliar pago · ${this.date(payment.fecha)}`,
+        'payment',
+      );
+    }
+    for (const cancellation of this.refundsToReview) {
+      addAction(
+        cancellation.reserva_id,
+        cancellation.propiedad_nombre,
+        `Revisar reintegro · ${this.date(cancellation.fecha)}`,
+        'refund',
+      );
+    }
+
+    return [...byReservation.values()]
+      .map((task) => ({
+        ...task,
+        title: `${task.title} · ${task.property}`,
+        description: [...task.actions].join(' · '),
+      }))
+      .slice(0, 8);
+  }
+
+  get recentActivity() {
+    const items = [
+      ...this.reservations.slice(0, 8).map((reservation) => ({
+        key: `reservation-${reservation.id}`,
+        kind: 'reservation',
+        kindLabel: 'Reserva',
+        title: `Reserva #${reservation.id} · ${reservation.propiedad_nombre}`,
+        description: `Estado: ${reservation.estado} · ${reservation.fecha_desde} al ${reservation.fecha_hasta}`,
+        date: reservation.fecha_creacion,
+        reservationId: reservation.id,
+      })),
+      ...this.payments.slice(0, 8).map((payment) => ({
+        key: `payment-${payment.id}`,
+        kind: 'payment',
+        kindLabel: 'Pago',
+        title: `Pago de reserva #${payment.reserva_id}`,
+        description: `${payment.propiedad_nombre} · ${payment.estado}`,
+        date: payment.fecha,
+        reservationId: payment.reserva_id,
+      })),
+      ...this.cancellations.slice(0, 8).map((cancellation) => ({
+        key: `cancellation-${cancellation.id}`,
+        kind: 'cancellation',
+        kindLabel: 'Cancelación',
+        title: `Reserva #${cancellation.reserva_id} · ${cancellation.propiedad_nombre}`,
+        description: cancellation.motivo,
+        date: cancellation.fecha,
+        reservationId: cancellation.reserva_id,
+      })),
+    ];
+    return items
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, 8);
+  }
+
+  private dateInputValue(date: Date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+}
+@Component({
+  standalone: true,
   imports: [RouterLink, StatusComponent, FormsModule, SimpleDatePickerComponent],
   template: `<div class="page admin-view" [class.admin-dashboard]="dashboard" [class.admin-reports]="!dashboard">
     <div class="admin-page-heading">
@@ -43,8 +299,19 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
         <span class="eyebrow">PERÍODO Y ALCANCE</span>
         <span>Elegí los datos que querés consultar.</span>
       </div>
-      <app-simple-date-picker name="desde" [(ngModel)]="from" etiquetaAccesible="Desde" [mostrarAnio]="true" [permitirPasado]="true" [mostrarLimpiar]="true" />
-      <app-simple-date-picker name="hasta" [(ngModel)]="to" etiquetaAccesible="Hasta (exclusivo)" [mostrarAnio]="true" [permitirPasado]="true" [mostrarLimpiar]="true" />
+      <label>Período rápido
+        <select name="period" [ngModel]="period" (ngModelChange)="setPeriod($event)">
+          <option value="week">Última semana</option>
+          <option value="month">Último mes</option>
+          <option value="bimester">Último bimestre</option>
+          <option value="quarter">Último trimestre</option>
+          <option value="semester">Último semestre</option>
+          <option value="year">Último año</option>
+          <option value="custom">Rango personalizado</option>
+        </select>
+      </label>
+      <app-simple-date-picker name="desde" [(ngModel)]="from" (ngModelChange)="period = 'custom'" etiquetaAccesible="Desde" [mostrarAnio]="true" [permitirPasado]="true" [mostrarLimpiar]="true" />
+      <app-simple-date-picker name="hasta" [(ngModel)]="to" (ngModelChange)="period = 'custom'" etiquetaAccesible="Hasta (exclusivo)" [mostrarAnio]="true" [permitirPasado]="true" [mostrarLimpiar]="true" />
       <label>Propiedad
         <select name="property" [(ngModel)]="propertyId">
           <option value="">Todas</option>
@@ -54,7 +321,7 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
         </select>
       </label>
       <label>Reporte
-        <select name="kind" [(ngModel)]="kind">
+        <select name="kind" [ngModel]="kind" (ngModelChange)="selectKind($event)">
           <option value="performance">Desempeño</option>
           <option value="reservations">Reservas</option>
           <option value="income">Ingresos</option>
@@ -66,7 +333,8 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
     </form>
     <app-status [error]="error" [loading]="loading" />
     @if (report) {
-      <section class="admin-dashboard__metrics" aria-label="Indicadores del período">
+      @if (reportKind === 'performance') {
+      <section class="admin-dashboard__metrics" aria-label="Resumen del período">
         <div class="metric-grid">
           <article class="admin-metric admin-metric--reservations">
             <small>RESERVAS CONFIRMADAS</small>
@@ -90,15 +358,44 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
           </article>
         </div>
       </section>
+      } @else if (reportKind === 'reservations') {
+        <section class="admin-dashboard__metrics" aria-label="Resumen de reservas"><div class="metric-grid">
+          <article class="admin-metric admin-metric--reservations"><small>RESERVAS EN EL PERÍODO</small><strong>{{ report.filas.length }}</strong><span>Estadías que se cruzan con el período</span></article>
+          <article class="admin-metric admin-metric--income"><small>CONFIRMADAS</small><strong>{{ countStatus('CONFIRMADA') }}</strong><span>Reservas confirmadas</span></article>
+          <article class="admin-metric admin-metric--occupancy"><small>TEMPORALES</small><strong>{{ countStatus('TEMPORAL') }}</strong><span>Pendientes de confirmación</span></article>
+          <article class="admin-metric admin-metric--cancellations"><small>CANCELADAS O VENCIDAS</small><strong>{{ countStatus('CANCELADA') + countStatus('VENCIDA') }}</strong><span>Reservas sin vigencia</span></article>
+        </div></section>
+      } @else if (reportKind === 'income') {
+        <section class="admin-dashboard__metrics" aria-label="Resumen de ingresos"><div class="metric-grid">
+          <article class="admin-metric admin-metric--reservations"><small>TOTAL COBRADO</small><strong>{{ money(report.resumen.ingresos) }}</strong><span>Pagos aprobados en el período</span></article>
+          <article class="admin-metric admin-metric--income"><small>PAGOS APROBADOS</small><strong>{{ report.filas.length }}</strong><span>Señas recibidas</span></article>
+          <article class="admin-metric admin-metric--occupancy"><small>PROMEDIO POR PAGO</small><strong>{{ money(averageIncome()) }}</strong><span>Promedio de cada seña</span></article>
+          <article class="admin-metric admin-metric--cancellations"><small>PROPIEDADES CON INGRESOS</small><strong>{{ countIncomeProperties() }}</strong><span>Con al menos un pago</span></article>
+        </div></section>
+      } @else if (reportKind === 'occupancy') {
+        <section class="admin-dashboard__metrics" aria-label="Resumen de ocupación"><div class="metric-grid">
+          <article class="admin-metric admin-metric--reservations"><small>NOCHES OCUPADAS</small><strong>{{ report.resumen.noches_ocupadas }}</strong><span>Por reservas confirmadas</span></article>
+          <article class="admin-metric admin-metric--income"><small>NOCHES DISPONIBLES</small><strong>{{ report.resumen.noches_disponibles }}</strong><span>En las propiedades seleccionadas</span></article>
+          <article class="admin-metric admin-metric--occupancy"><small>OCUPACIÓN GENERAL</small><strong>{{ report.resumen.ocupacion }}<small>%</small></strong><span>{{ report.resumen.noches_ocupadas }} de {{ report.resumen.noches_disponibles }} noches</span></article>
+          <article class="admin-metric admin-metric--cancellations"><small>PROPIEDADES MEDIDAS</small><strong>{{ report.filas.length }}</strong><span>Incluidas en el cálculo</span></article>
+        </div></section>
+      } @else {
+        <section class="admin-dashboard__metrics" aria-label="Resumen de cancelaciones"><div class="metric-grid">
+          <article class="admin-metric admin-metric--reservations"><small>CANCELACIONES</small><strong>{{ report.filas.length }}</strong><span>Registradas en el período</span></article>
+          <article class="admin-metric admin-metric--income"><small>DE CLIENTES</small><strong>{{ countCancellationActor('CLIENTE') }}</strong><span>Solicitadas por clientes</span></article>
+          <article class="admin-metric admin-metric--occupancy"><small>DE ADMINISTRADORES</small><strong>{{ countCancellationActor('ADMINISTRADOR') }}</strong><span>Gestionadas por administración</span></article>
+          <article class="admin-metric admin-metric--cancellations"><small>REQUIEREN REINTEGRO</small><strong>{{ countFlag('requiere_reintegro') }}</strong><span>Revisión administrativa</span></article>
+        </div></section>
+      }
       <article class="surface admin-dashboard__report-card">
         <div class="admin-report-heading">
           <div>
-            <span class="eyebrow">{{ kind === 'occupancy' || kind === 'performance' ? 'LECTURA DE OCUPACIÓN' : 'DETALLE' }}</span>
-            <h2>{{ kind === 'occupancy' || kind === 'performance' ? 'Ocupación por propiedad' : 'Detalle del reporte' }}</h2>
+            <span class="eyebrow">{{ reportEyebrow(reportKind) }}</span>
+            <h2>{{ reportTitle(reportKind) }}</h2>
           </div>
-          <span class="admin-report-context">{{ dashboard ? 'Datos del período seleccionado' : 'Resultados filtrados' }}</span>
+          <span class="admin-report-context">{{ reportDescription(reportKind) }}</span>
         </div>
-        @if (kind === 'occupancy' || kind === 'performance') {
+        @if (reportKind === 'performance') {
           <div class="chart admin-occupancy-chart" aria-label="Ocupación por propiedad">
             @for (row of report.filas; track $index) {
               <div class="bar-row">
@@ -109,26 +406,28 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
             }
           </div>
         }
-        <div class="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                @for (key of columns; track key) {
-                  <th>{{ label(key) }}</th>
-                }
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of report.filas; track $index) {
+        @if (reportKind !== 'performance') {
+          <div class="table-scroll">
+            <table>
+              <thead>
                 <tr>
-                  @for (key of columns; track key) {
-                    <td>{{ cell(row[key]) }}</td>
+                  @for (column of columns; track column.key) {
+                    <th>{{ column.label }}</th>
                   }
                 </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                @for (row of report.filas; track $index) {
+                  <tr>
+                    @for (column of columns; track column.key) {
+                      <td>{{ cell(row[column.key], column.key) }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
         @if (!report.filas.length) {
           <p class="empty">No hay datos para el período elegido. Probá con otras fechas o propiedades.</p>
         }
@@ -144,33 +443,88 @@ export class ReportsComponent implements OnInit {
   properties: Pick<Property, 'id' | 'nombre'>[] = [];
   report: any;
   kind = 'performance';
+  reportKind = 'performance';
+  period = 'month';
   from = '';
   to = '';
   propertyId = '';
   loading = false;
   error = '';
   money = money;
-  get columns() {
-    return this.report?.filas?.length
-      ? Object.keys(this.report.filas[0]).filter(
-          (k) =>
-            ![
-              'propiedad_id',
-              'cliente_id',
-              'id_transaccion_externa',
-              'administrador_id',
-              'reserva_id',
-            ].includes(k),
-        )
-      : [];
+  get columns(): { key: string; label: string }[] {
+    const layouts: Record<string, { key: string; label: string }[]> = {
+      performance: [
+        { key: 'propiedad', label: 'Propiedad' },
+        { key: 'reservas_confirmadas', label: 'Reservas confirmadas' },
+        { key: 'noches_ocupadas', label: 'Noches ocupadas' },
+        { key: 'ocupacion', label: 'Ocupación' },
+      ],
+      occupancy: [
+        { key: 'propiedad', label: 'Propiedad' },
+        { key: 'reservas_confirmadas', label: 'Reservas confirmadas' },
+        { key: 'noches_ocupadas', label: 'Noches ocupadas' },
+        { key: 'ocupacion', label: 'Ocupación' },
+      ],
+      reservations: [
+        { key: 'propiedad_nombre', label: 'Propiedad' },
+        { key: 'fecha_desde', label: 'Ingreso' },
+        { key: 'fecha_hasta', label: 'Egreso' },
+        { key: 'estado', label: 'Estado' },
+        { key: 'cantidad_huespedes', label: 'Huéspedes' },
+        { key: 'importe_total', label: 'Total de estadía' },
+        { key: 'importe_sena', label: 'Seña' },
+      ],
+      income: [
+        { key: 'propiedad_nombre', label: 'Propiedad' },
+        { key: 'fecha', label: 'Fecha de pago' },
+        { key: 'monto', label: 'Monto' },
+        { key: 'estado', label: 'Estado' },
+      ],
+      cancellations: [
+        { key: 'propiedad_nombre', label: 'Propiedad' },
+        { key: 'fecha', label: 'Fecha de cancelación' },
+        { key: 'tipo_usuario', label: 'Quién canceló' },
+        { key: 'motivo', label: 'Motivo' },
+        { key: 'es_excepcional', label: 'Excepcional' },
+        { key: 'requiere_reintegro', label: 'Requiere reintegro' },
+      ],
+    };
+    return layouts[this.reportKind] ?? [];
   }
   async ngOnInit() {
+    this.setPeriod(this.period);
     try {
       this.properties = await this.api.request("/admin/properties/options");
     } catch (e) {
       this.error = message(e);
     }
     await this.load();
+  }
+  setPeriod(period: string) {
+    this.period = period;
+    if (period === 'custom') return;
+
+    const end = new Date();
+    end.setDate(end.getDate() + 1);
+    const start = new Date(end);
+    if (period === 'week') start.setDate(start.getDate() - 7);
+    else {
+      const months = { month: 1, bimester: 2, quarter: 3, semester: 6, year: 12 } as const;
+      const amount = months[period as keyof typeof months] ?? 1;
+      const day = start.getDate();
+      start.setDate(1);
+      start.setMonth(start.getMonth() - amount);
+      const lastDay = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+      start.setDate(Math.min(day, lastDay));
+    }
+    this.from = this.dateInputValue(start);
+    this.to = this.dateInputValue(end);
+  }
+  private dateInputValue(date: Date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
   }
   async load() {
     this.loading = true;
@@ -181,6 +535,7 @@ export class ReportsComponent implements OnInit {
       if (this.to) params.set('fecha_hasta', this.to);
       if (this.propertyId) params.set('propiedad_id', this.propertyId);
       this.report = await this.api.request(`/admin/reports/${this.kind}?${params}`);
+      this.reportKind = this.kind;
     } catch (e) {
       this.error = message(e);
     } finally {
@@ -190,8 +545,44 @@ export class ReportsComponent implements OnInit {
   label(key: string) {
     return key.replaceAll('_', ' ');
   }
-  cell(value: any) {
-    return typeof value === 'boolean' ? (value ? 'Sí' : 'No') : (value ?? '—');
+  selectKind(kind: string) {
+    this.kind = kind;
+    void this.load();
+  }
+  countFlag(key: string) {
+    return (this.report?.filas ?? []).filter((row: any) => row[key] === true).length;
+  }
+  countStatus(status: string) {
+    return (this.report?.filas ?? []).filter((row: any) => row.estado === status).length;
+  }
+  countCancellationActor(actor: string) {
+    return (this.report?.filas ?? []).filter((row: any) => row.tipo_usuario === actor).length;
+  }
+  averageIncome() {
+    const rows = this.report?.filas ?? [];
+    return rows.length
+      ? rows.reduce((total: number, row: any) => total + Number(row.monto), 0) / rows.length
+      : 0;
+  }
+  countIncomeProperties() {
+    return new Set((this.report?.filas ?? []).map((row: any) => row.propiedad_nombre)).size;
+  }
+  reportEyebrow(kind: string) {
+    return ({ performance: 'VISTA GENERAL', reservations: 'ESTADÍAS', income: 'PAGOS APROBADOS', occupancy: 'DISPONIBILIDAD', cancellations: 'GESTIÓN DE CANCELACIONES' } as Record<string, string>)[kind] ?? 'REPORTE';
+  }
+  reportTitle(kind: string) {
+    return ({ performance: 'Desempeño por propiedad', reservations: 'Detalle de reservas', income: 'Detalle de ingresos', occupancy: 'Ocupación por propiedad', cancellations: 'Detalle de cancelaciones' } as Record<string, string>)[kind] ?? 'Detalle del reporte';
+  }
+  reportDescription(kind: string) {
+    return ({ performance: 'Reservas confirmadas y ocupación por alojamiento', reservations: 'Estadías que se superponen con el período', income: 'Señas aprobadas según su fecha de pago', occupancy: 'Noches ocupadas sobre noches disponibles', cancellations: 'Cancelaciones registradas según su fecha' } as Record<string, string>)[kind] ?? '';
+  }
+  cell(value: any, key = '') {
+    if (typeof value === 'boolean') return value ? 'Sí' : 'No';
+    if (value == null) return '—';
+    if (['importe_total', 'importe_sena', 'monto'].includes(key)) return money(value);
+    if (key === 'ocupacion') return `${value}%`;
+    if (key === 'fecha' || key === 'fecha_desde' || key === 'fecha_hasta') return dateLabel(value);
+    return value;
   }
 }
 @Component({
@@ -327,16 +718,33 @@ export class AdminPropertiesComponent implements OnInit {
                 name="latitud"
                 type="number"
                 step="any"
+                min="-90" max="90"
                 [(ngModel)]="data.latitud"
+                (ngModelChange)="coordinatesChanged()"
                 required /></label
             ><label
               >Longitud<input
                 name="longitud"
                 type="number"
                 step="any"
+                min="-180" max="180"
                 [(ngModel)]="data.longitud"
+                (ngModelChange)="coordinatesChanged()"
                 required /></label
-            ><label
+            >
+          </div>
+          <section class="location-selector">
+            <h3>Seleccioná la ubicación en el mapa</h3>
+            <p class="small muted">Hacé clic o arrastrá el marcador para completar las coordenadas.</p>
+            @if (!id && !numericLocation) { <p class="small muted">El mapa comienza en Córdoba; elegí una ubicación o ingresá las coordenadas.</p> }
+            @if (mapVisible && !mapUnavailable) {
+              <div #locationMap class="location-selector-map" role="region" aria-label="Selector de ubicación del alojamiento"></div>
+            } @else if (mapUnavailable) {
+              <p class="notice">El mapa no está disponible. Podés ingresar las coordenadas manualmente.</p>
+            }
+          </section>
+          <div class="form-grid">
+            <label
               >Huéspedes<input
                 name="capacidad"
                 type="number"
@@ -494,8 +902,10 @@ export class AdminPropertiesComponent implements OnInit {
     </div>
   </div>`,
 })
-export class PropertyEditorComponent implements OnInit {
+export class PropertyEditorComponent implements OnInit, OnDestroy {
   api = inject(Api);
+  auth = inject(Auth);
+  private zone = inject(NgZone);
   route = inject(ActivatedRoute);
   router = inject(Router);
   id = Number(this.route.snapshot.paramMap.get('id')) || 0;
@@ -504,8 +914,8 @@ export class PropertyEditorComponent implements OnInit {
     tipo: 'casa',
     descripcion: '',
     direccion: '',
-    latitud: -31.42,
-    longitud: -64.18,
+    latitud: null,
+    longitud: null,
     capacidad: 2,
     cantidad_habitaciones: 1,
     cantidad_banos: 1,
@@ -526,6 +936,47 @@ export class PropertyEditorComponent implements OnInit {
   busy = false;
   error = '';
   success = '';
+  mapVisible = !this.id;
+  mapUnavailable = false;
+  private mapGeneration = 0;
+  private locationSelector?: Awaited<ReturnType<typeof createLocationSelector>>;
+  private removeMapFailureListener?: () => void;
+  @ViewChild('locationMap') set locationMap(element: ElementRef<HTMLElement> | undefined) {
+    if (element) void this.initializeLocationMap(element.nativeElement);
+  }
+  get numericLocation() { return numericCoordinates(this.data['latitud'], this.data['longitud']); }
+  async initializeLocationMap(element: HTMLElement) {
+    const generation = ++this.mapGeneration;
+    this.locationSelector?.destroy();
+    this.removeMapFailureListener?.();
+    this.removeMapFailureListener = onMapFailure(() => this.zone.run(() => {
+      this.mapGeneration++;
+      this.locationSelector?.destroy();
+      this.locationSelector = undefined;
+      this.mapUnavailable = true;
+    }));
+    try {
+      const selector = await createLocationSelector(element, this.numericLocation || { lat: -31.42, lng: -64.18 }, this.auth.mapsJavascriptKey, (position: Coordinates) => this.zone.run(() => {
+        this.data['latitud'] = position.lat;
+        this.data['longitud'] = position.lng;
+      }));
+      if (generation !== this.mapGeneration) { selector.destroy(); return; }
+      this.locationSelector = selector;
+      if (this.numericLocation) selector.setPosition(this.numericLocation);
+    } catch {
+      if (generation === this.mapGeneration) this.mapUnavailable = true;
+    }
+  }
+  coordinatesChanged() {
+    const position = this.numericLocation;
+    if (position) this.locationSelector?.setPosition(position);
+  }
+  ngOnDestroy() {
+    this.mapGeneration++;
+    this.removeMapFailureListener?.();
+    this.locationSelector?.destroy();
+    this.locationSelector = undefined;
+  }
   get checkoutMinimum() {
     return this.data['hora_checkin'] >= '12:00' ? '00:00' : this.data['hora_checkin'];
   }
@@ -562,6 +1013,8 @@ export class PropertyEditorComponent implements OnInit {
     for (const key of Object.keys(this.data)) this.data[key] = (p as any)[key];
     this.data['latitud'] = Number(p.latitud);
     this.data['longitud'] = Number(p.longitud);
+    this.mapVisible = true;
+    this.coordinatesChanged();
     this.blocks = await this.api.request(`/admin/properties/${this.id}/blocked-periods`);
   }
   async action(fn: () => Promise<void>) {
@@ -578,6 +1031,7 @@ export class PropertyEditorComponent implements OnInit {
   }
   save() {
     return this.action(async () => {
+      if (!this.numericLocation) throw new Error('Ingresá una ubicación válida.');
       const body = {
         ...this.data,
         precio_noche: String(this.data['precio_noche']),

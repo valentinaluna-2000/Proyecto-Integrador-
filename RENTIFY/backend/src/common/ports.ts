@@ -41,6 +41,7 @@ export abstract class ImageStorage {
 }
 export interface ExternalPayment {
   id: string;
+  date_created?: string;
   external_reference: string;
   status: string;
   transaction_amount: number;
@@ -50,6 +51,7 @@ export interface ExternalPayment {
 export abstract class PaymentGateway {
   abstract checkout(id: number, amount: string, description: string): Promise<string>;
   abstract payment(id: string): Promise<ExternalPayment>;
+  abstract searchPayments(reservationId: number): Promise<ExternalPayment[]>;
   abstract verifySignature(id: string, signature: string, requestId: string): void;
 }
 export abstract class WeatherProvider {

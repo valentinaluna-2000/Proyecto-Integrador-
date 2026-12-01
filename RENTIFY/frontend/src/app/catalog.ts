@@ -1,7 +1,7 @@
-import { Component, HostListener, inject, OnInit, ViewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, inject, OnInit, OnDestroy, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { coordinates, createPropertyMap, onMapFailure } from './google-maps';
 import Decimal from 'decimal.js';
 import { Api, Auth, Page, Property, message, money } from './core';
 import { PropertyCardComponent, StatusComponent } from './shared';
@@ -332,6 +332,7 @@ export class CatalogComponent implements OnInit {
           <section class="detail-section map-section">
             <h2>Por acá vas a estar</h2>
             <p>{{ p.direccion }}</p>
+
             @if (mapUrl) {
               <!-- Marco visual del mapa; el iframe conserva su configuración. -->
               <div class="property-map-frame">
@@ -345,10 +346,12 @@ export class CatalogComponent implements OnInit {
                   (error)="mapUrl = null"
                 ></iframe>
               </div>
-            } @else {
-              <p class="notice">
-                El mapa no está disponible. Podés consultar la dirección indicada arriba.
-              </p>
+
+            @if (mapStatus !== 'unavailable') {
+              <!-- Marco visual del mapa -->
+              <div class="property-map-frame">
+              <div #mapContainer class="property-map" role="region" aria-label="Ubicación de la propiedad en Google Maps"></div>
+              </div>
             }
           </section>
           <section class="detail-section weather-section">
@@ -485,13 +488,15 @@ export class CatalogComponent implements OnInit {
     }
   </div>`,
 })
-export class DetailComponent implements OnInit {
+export class DetailComponent implements OnInit, OnDestroy {
   @ViewChild(AvailabilityCalendarComponent) calendar?: AvailabilityCalendarComponent;
+  @ViewChild('mapContainer') set mapContainer(element: ElementRef<HTMLElement> | undefined) {
+    if (element) void this.initializeMap(element.nativeElement);
+  }
   api = inject(Api);
   auth = inject(Auth);
   route = inject(ActivatedRoute);
   router = inject(Router);
-  sanitizer = inject(DomSanitizer);
   property?: Property;
   loading = true;
   busy = false;
@@ -503,7 +508,12 @@ export class DetailComponent implements OnInit {
   available: boolean | null = null;
   calendarReady = false;
   weather: any;
-  mapUrl: SafeResourceUrl | null = null;
+  mapStatus: 'loading' | 'ready' | 'unavailable' = 'loading';
+  private mapMarker?: { map: object | null };
+  private mapVersion = 0;
+  private removeMapFailureListener?: () => void;
+  private routeSubscription?: { unsubscribe(): void };
+  private propertyVersion = 0;
   money = money;
   get nights() {
     return this.from && this.to
@@ -519,27 +529,65 @@ export class DetailComponent implements OnInit {
       .div(100)
       .toFixed(2);
   }
-  async ngOnInit() {
+  ngOnInit() {
     const q = this.route.snapshot.queryParamMap;
     this.from = q.get('desde') || '';
     this.to = q.get('hasta') || '';
     this.guests = Number(q.get('huespedes') || 1);
+    this.routeSubscription = this.route.paramMap.subscribe((params) => {
+      void this.loadProperty(params.get('id'));
+    });
+  }
+  private async loadProperty(id: string | null) {
+    const version = ++this.propertyVersion;
+    this.mapVersion++;
+    this.removeMapFailureListener?.();
+    if (this.mapMarker) this.mapMarker.map = null;
+    this.mapMarker = undefined;
+    this.property = undefined;
+    this.available = null;
+    this.calendarReady = false;
+    this.mapStatus = 'loading';
+    this.loading = true;
+    this.error = '';
     try {
-      this.property = await this.api.request<Property>(
-        `/properties/${this.route.snapshot.paramMap.get('id')}`,
-      );
-      if (this.auth.mapsKey) {
-        const p = this.property;
-        this.mapUrl = this.sanitizer.bypassSecurityTrustResourceUrl(
-          `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(this.auth.mapsKey)}&q=${encodeURIComponent(p.latitud + ',' + p.longitud)}`,
-        );
-      }
+      const property = await this.api.request<Property>(`/properties/${id}`);
+      if (version !== this.propertyVersion) return;
+      this.property = property;
       if (this.from && this.to && this.nights >= 1) await this.availability();
     } catch (e) {
-      this.error = message(e);
+      if (version === this.propertyVersion) this.error = message(e);
     } finally {
-      this.loading = false;
+      if (version === this.propertyVersion) this.loading = false;
     }
+  }
+  async initializeMap(element: HTMLElement) {
+    const version = ++this.mapVersion;
+    if (this.mapMarker) this.mapMarker.map = null;
+    this.mapMarker = undefined;
+    const position = coordinates(this.property?.latitud, this.property?.longitud);
+    if (!position || !this.auth.mapsJavascriptKey) { this.mapStatus = 'unavailable'; return; }
+    this.removeMapFailureListener?.();
+    this.removeMapFailureListener = onMapFailure(() => {
+      this.mapVersion++;
+      if (this.mapMarker) this.mapMarker.map = null;
+      this.mapStatus = 'unavailable';
+    });
+    try {
+      const marker = await createPropertyMap(element, position, this.auth.mapsJavascriptKey);
+      if (version !== this.mapVersion) { marker.map = null; return; }
+      this.mapMarker = marker;
+      this.mapStatus = 'ready';
+    } catch {
+      if (version === this.mapVersion) this.mapStatus = 'unavailable';
+    }
+  }
+  ngOnDestroy() {
+    this.propertyVersion++;
+    this.routeSubscription?.unsubscribe();
+    this.mapVersion++;
+    this.removeMapFailureListener?.();
+    if (this.mapMarker) this.mapMarker.map = null;
   }
   resetAvailability() {
     this.available = null;

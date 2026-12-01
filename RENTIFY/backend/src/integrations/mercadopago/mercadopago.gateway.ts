@@ -63,13 +63,30 @@ export class MercadoPagoPaymentGateway extends PaymentGateway {
       },
       notification_url: `${required('BACKEND_URL')}/payments/mercadopago/webhook`,
     });
-    if (!data.sandbox_init_point)
-      throw new ServiceUnavailableException('No se recibió un checkout de prueba.');
-    return data.sandbox_init_point as string;
+    if (!data.init_point)
+      throw new ServiceUnavailableException('No se recibió la URL de Checkout Pro.');
+    return data.init_point as string;
   }
   async payment(id: string): Promise<ExternalPayment> {
     if (!/^\d+$/.test(id)) throw new BadRequestException('ID de pago inválido.');
     return this.request(`/v1/payments/${id}`);
+  }
+  async searchPayments(reservationId: number): Promise<ExternalPayment[]> {
+    const payments: ExternalPayment[] = [];
+    for (let offset = 0; offset <= 10000; offset += 50) {
+      const data = await this.request(`/v1/payments/search?external_reference=${reservationId}&sort=date_created&criteria=desc&limit=50&offset=${offset}`);
+      if (!Array.isArray(data.results)) throw new ServiceUnavailableException('Respuesta de búsqueda de pagos inválida.');
+      for (const result of data.results) payments.push(await this.payment(String(result?.id ?? '')));
+      if (data.results.length < 50) return payments.sort((a, b) => {
+        const left = Date.parse(a.date_created ?? '');
+        const right = Date.parse(b.date_created ?? '');
+        if (Number.isFinite(left) && Number.isFinite(right) && left !== right) return right - left;
+        const leftId = BigInt(String(a.id));
+        const rightId = BigInt(String(b.id));
+        return leftId === rightId ? 0 : leftId > rightId ? -1 : 1;
+      });
+    }
+    throw new ServiceUnavailableException('Demasiados pagos para sincronizar.');
   }
   verifySignature(id: string, signature: string, requestId: string) {
     if (!env('MERCADOPAGO_WEBHOOK_SECRET'))

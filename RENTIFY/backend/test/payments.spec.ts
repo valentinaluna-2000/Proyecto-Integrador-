@@ -1,7 +1,8 @@
 import { createHmac } from 'crypto';
 import { MercadoPagoPaymentGateway } from '../src/integrations/mercadopago/mercadopago.gateway';
 import { PaymentsService } from '../src/payments/payments.service';
-import { Reserva, Pago } from '../src/persistence/entities';
+import { Reserva, Pago, Propiedad } from '../src/persistence/entities';
+import { Rol } from '../src/common/domain';
 const reservation = {
   id: 1,
   propiedad_id: 4,
@@ -21,10 +22,14 @@ function setup(status = 'approved', existing?: unknown) {
   };
   const db = {
     getRepository: () => ({ findOneBy: jest.fn().mockResolvedValue(reservation) }),
+    manager: { getRepository: (entity: unknown) => entity === Propiedad
+      ? { findOneByOrFail: jest.fn().mockResolvedValue({ id: 4 }) }
+      : { findOneBy: jest.fn().mockResolvedValue({ ...reservation, cliente_id: 7 }) } },
     transaction: jest.fn((fn) => fn(tx)),
   };
   const gateway = {
     verifySignature: jest.fn(),
+    searchPayments: jest.fn().mockResolvedValue([{ id: '123', external_reference: '1', status, transaction_amount: 300, currency_id: 'ARS', live_mode: false }]),
     payment: jest
       .fn()
       .mockResolvedValue({
@@ -36,9 +41,111 @@ function setup(status = 'approved', existing?: unknown) {
         live_mode: false,
       }),
   };
-  return { tx, gateway, service: new PaymentsService(db as any, gateway as any) };
+  return { tx, db, gateway, service: new PaymentsService(db as any, gateway as any) };
 }
 describe('Mercado Pago TEST', () => {
+  const actor = { id: 7, role: Rol.CLIENTE } as any;
+  test('procesa live_mode true consultado con cuenta de prueba verificada', async () => {
+    const originalToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
+    process.env.MERCADOPAGO_ACCESS_TOKEN = 'APP_USR-unit-test';
+    const fetch = jest.spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tags: ['test_user'] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: '123', external_reference: '1', status: 'approved', transaction_amount: 300, currency_id: 'ARS', live_mode: true })));
+    try {
+      const s = setup();
+      const service = new PaymentsService(s.db as any, new MercadoPagoPaymentGateway());
+      await expect(service.sync(1, actor, '123')).resolves.toEqual({ found: true });
+      expect(s.tx.update).toHaveBeenCalledWith(Reserva, 1, { estado: 'CONFIRMADA' });
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      fetch.mockRestore();
+      if (originalToken === undefined) delete process.env.MERCADOPAGO_ACCESS_TOKEN;
+      else process.env.MERCADOPAGO_ACCESS_TOKEN = originalToken;
+    }
+  });
+  test('consulta directamente y confirma un pago válido', async () => {
+    const s = setup();
+    await expect(s.service.sync(1, actor, '123')).resolves.toEqual({ found: true });
+    expect(s.gateway.payment).toHaveBeenCalledWith('123');
+    expect(s.gateway.searchPayments).not.toHaveBeenCalled();
+    expect(s.tx.update).toHaveBeenCalledWith(Reserva, 1, { estado: 'CONFIRMADA' });
+  });
+  test.each([
+    { external_reference: '2' }, { transaction_amount: 1 }, { currency_id: 'USD' }, { id: '124' },
+  ])('rechaza datos incompatibles del pago directo: %j', async (patch) => {
+    const s = setup();
+    s.gateway.payment.mockResolvedValue({ id: '123', external_reference: '1', status: 'approved', transaction_amount: 300, currency_id: 'ARS', live_mode: false, ...patch });
+    await expect(s.service.sync(1, actor, '123')).rejects.toThrow();
+    expect(s.tx.update).not.toHaveBeenCalled();
+  });
+  test('acepta un pago TEST válido con live_mode true', async () => {
+    const s = setup();
+    s.gateway.payment.mockResolvedValue({ id: '123', external_reference: '1', status: 'approved', transaction_amount: 300, currency_id: 'ARS', live_mode: true });
+    await expect(s.service.sync(1, actor, '123')).resolves.toEqual({ found: true });
+    expect(s.tx.update).toHaveBeenCalledWith(Reserva, 1, { estado: 'CONFIRMADA' });
+    s.gateway.searchPayments.mockResolvedValue([{ id: '123', external_reference: '1', status: 'approved', transaction_amount: 300, currency_id: 'ARS', live_mode: true }]);
+    await expect(s.service.sync(1, actor)).resolves.toEqual({ found: true });
+  });
+  test('rechaza ID inválido y reservas ajenas antes de consultar el pago', async () => {
+    const s = setup();
+    await expect(s.service.sync(1, actor, 'no-valido')).rejects.toThrow();
+    await expect(s.service.sync(1, { ...actor, id: 8 }, '123')).rejects.toThrow();
+    expect(s.gateway.payment).not.toHaveBeenCalled();
+  });
+  test('pago directo ya aprobado es idempotente', async () => {
+    const s = setup('approved', { estado: 'APROBADO' });
+    await s.service.sync(1, actor, '123');
+    expect(s.tx.save).not.toHaveBeenCalled();
+  });
+  test.each(['rejected', 'pending'])('prioriza aprobado sobre intento posterior %s', async (status) => {
+    const s = setup();
+    const base = { external_reference: '1', transaction_amount: 300, currency_id: 'ARS', live_mode: false };
+    s.gateway.searchPayments.mockResolvedValue([{ ...base, id: '124', status }, { ...base, id: '123', status: 'approved' }]);
+    await s.service.sync(1, actor);
+    expect(s.tx.save).toHaveBeenCalledWith(Pago, expect.objectContaining({ id_transaccion_externa: '123' }));
+    expect(s.tx.update).toHaveBeenCalled();
+  });
+  test('elige el aprobado válido más reciente e ignora montos incorrectos', async () => {
+    const s = setup();
+    const base = { external_reference: '1', transaction_amount: 300, currency_id: 'ARS', live_mode: false, status: 'approved' };
+    s.gateway.searchPayments.mockResolvedValue([{ ...base, id: '125', transaction_amount: 1 }, { ...base, id: '124' }, { ...base, id: '123' }]);
+    await s.service.sync(1, actor);
+    expect(s.tx.save).toHaveBeenCalledWith(Pago, expect.objectContaining({ id_transaccion_externa: '124' }));
+  });
+  test('sincroniza un pago aprobado y reutiliza el procesamiento', async () => {
+    const s = setup();
+    await expect(s.service.sync(1, actor)).resolves.toEqual({ found: true });
+    expect(s.gateway.searchPayments).toHaveBeenCalledWith(1);
+    expect(s.tx.update).toHaveBeenCalledWith(Reserva, 1, { estado: 'CONFIRMADA' });
+  });
+  test('sin pago no confirma', async () => {
+    const s = setup(); s.gateway.searchPayments.mockResolvedValue([]);
+    await expect(s.service.sync(1, actor)).resolves.toEqual({ found: false });
+    expect(s.tx.update).not.toHaveBeenCalled();
+  });
+  test.each(['pending', 'rejected'])('sincronizar %s no confirma', async (status) => {
+    const s = setup(status);
+    await s.service.sync(1, actor);
+    expect(s.tx.update).not.toHaveBeenCalled();
+  });
+  test('rechaza monto incorrecto, moneda y referencias distintas', async () => {
+    for (const patch of [{ transaction_amount: 1 }, { currency_id: 'USD' }, { external_reference: '2' }]) {
+      const s = setup();
+      s.gateway.searchPayments.mockResolvedValue([{ id: '123', external_reference: '1', status: 'approved', transaction_amount: 300, currency_id: 'ARS', live_mode: false, ...patch }]);
+      await expect(s.service.sync(1, actor)).resolves.toEqual({ found: false });
+      expect(s.tx.update).not.toHaveBeenCalled();
+    }
+  });
+  test('no duplica pagos ya aprobados', async () => {
+    const s = setup('approved', { estado: 'APROBADO' });
+    await s.service.sync(1, actor);
+    expect(s.tx.save).not.toHaveBeenCalled();
+  });
+  test('impide consultar pagos de reservas ajenas', async () => {
+    const s = setup();
+    await expect(s.service.sync(1, { ...actor, id: 8 })).rejects.toThrow();
+    expect(s.gateway.searchPayments).not.toHaveBeenCalled();
+  });
   test('firma HMAC válida y firma inválida', () => {
     process.env.MERCADOPAGO_WEBHOOK_SECRET = 'test-secret';
     const ts = String(Math.floor(Date.now() / 1000));
@@ -72,7 +179,7 @@ describe('Mercado Pago TEST', () => {
     await s.service.webhook('123', 'sig', 'request');
     expect(s.tx.save).not.toHaveBeenCalled();
   });
-  test('no confía en monto ni pagos reales', async () => {
+  test('no confía en monto ni moneda', async () => {
     const s = setup();
     s.gateway.payment.mockResolvedValueOnce({
       id: '123',
@@ -88,10 +195,10 @@ describe('Mercado Pago TEST', () => {
       external_reference: '1',
       status: 'approved',
       transaction_amount: 300,
-      currency_id: 'ARS',
+      currency_id: 'USD',
       live_mode: true,
     });
-    await expect(s.service.webhook('123', 'sig', 'req')).rejects.toThrow('TEST');
+    await expect(s.service.webhook('123', 'sig', 'req')).rejects.toThrow('moneda');
   });
   test('pago tardío nunca reabre una reserva', async () => {
     const s = setup();
