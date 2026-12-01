@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { Api, Auth, Page, Property, message, money, dateLabel } from './core';
 import { StatusComponent } from './shared';
+import { SimpleDatePickerComponent } from './simple-date-picker';
 
 @Directive({ selector: 'textarea.expanding-textarea', standalone: true })
 export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
@@ -27,7 +28,7 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
 }
 @Component({
   standalone: true,
-  imports: [RouterLink, StatusComponent, FormsModule],
+  imports: [RouterLink, StatusComponent, FormsModule, SimpleDatePickerComponent],
   template: `<div class="page admin-view" [class.admin-dashboard]="dashboard" [class.admin-reports]="!dashboard">
     <div class="admin-page-heading">
       <div>
@@ -42,8 +43,8 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
         <span class="eyebrow">PERÍODO Y ALCANCE</span>
         <span>Elegí los datos que querés consultar.</span>
       </div>
-      <label>Desde<input name="desde" type="date" [(ngModel)]="from" /></label>
-      <label>Hasta (exclusivo)<input name="hasta" type="date" [(ngModel)]="to" /></label>
+      <app-simple-date-picker name="desde" [(ngModel)]="from" etiquetaAccesible="Desde" [mostrarAnio]="true" [permitirPasado]="true" [mostrarLimpiar]="true" />
+      <app-simple-date-picker name="hasta" [(ngModel)]="to" etiquetaAccesible="Hasta (exclusivo)" [mostrarAnio]="true" [permitirPasado]="true" [mostrarLimpiar]="true" />
       <label>Propiedad
         <select name="property" [(ngModel)]="propertyId">
           <option value="">Todas</option>
@@ -288,7 +289,7 @@ export class AdminPropertiesComponent implements OnInit {
 }
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, StatusComponent, ExpandingTextareaDirective],
+  imports: [FormsModule, RouterLink, StatusComponent, ExpandingTextareaDirective, SimpleDatePickerComponent],
   template: `<div class="page property-editor-page">
     <a routerLink="/admin/propiedades" class="back">← Propiedades</a>
     <h1>{{ id ? 'Editar propiedad' : 'Nuevo lugar, nuevas historias' }}</h1>
@@ -449,19 +450,22 @@ export class AdminPropertiesComponent implements OnInit {
           <article class="surface">
             <h2>Períodos bloqueados</h2>
             <form #blockForm="ngForm" (ngSubmit)="blockForm.valid && saveBlock()">
+              <app-simple-date-picker
+                name="block_from"
+                [(ngModel)]="block.fecha_desde"
+                etiquetaAccesible="Desde"
+                [mostrarAnio]="true"
+                [permitirPasado]="true"
+                required
+              /><app-simple-date-picker
+                name="block_to"
+                [(ngModel)]="block.fecha_hasta"
+                etiquetaAccesible="Hasta (exclusivo)"
+                [mostrarAnio]="true"
+                [permitirPasado]="true"
+                required
+              />
               <label
-                >Desde<input
-                  type="date"
-                  name="block_from"
-                  [(ngModel)]="block.fecha_desde"
-                  required /></label
-              ><label
-                >Hasta (exclusivo)<input
-                  type="date"
-                  name="block_to"
-                  [(ngModel)]="block.fecha_hasta"
-                  required /></label
-              ><label
                 >Motivo<textarea
                   name="block_reason"
                   [(ngModel)]="block.motivo"

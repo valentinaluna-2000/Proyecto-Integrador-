@@ -1,41 +1,50 @@
-import { Component, ElementRef, EventEmitter, HostBinding, HostListener, Input, OnChanges, Output, SimpleChanges, ViewChild } from '@angular/core';
+import { Component, ElementRef, EventEmitter, forwardRef, HostBinding, HostListener, Input, OnChanges, Output, SimpleChanges, ViewChild } from '@angular/core';
+import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { monthDays } from './calendar-domain';
 
 @Component({
   selector: 'app-simple-date-picker',
   standalone: true,
+  providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => SimpleDatePickerComponent), multi: true }],
   template: `<div class="simple-date-picker" #root>
     <label class="simple-date-field">
       <span>{{ etiquetaAccesible }}</span>
-      <button #trigger type="button" class="simple-date-trigger" [class.is-active]="open" [class.has-value]="!!valor" aria-haspopup="dialog" [attr.aria-expanded]="open" [attr.aria-label]="etiquetaAccesible + (valor ? ': ' + formatDate(valor, mostrarAnio) : ': Agregar fecha')" (click)="toggle($event)">
+      <button #trigger type="button" class="simple-date-trigger" [class.is-active]="open" [class.has-value]="!!valor" [disabled]="disabled" aria-haspopup="dialog" [attr.aria-expanded]="open" [attr.aria-label]="etiquetaAccesible + (valor ? ': ' + formatDate(valor, mostrarAnio) : ': Agregar fecha')" (click)="toggle($event)">
         {{ valor ? formatDate(valor, mostrarAnio) : 'Agregar fecha' }}
       </button>
     </label>
     @if (open) {
       <section class="simple-date-panel" role="dialog" [attr.aria-label]="'Calendario de ' + etiquetaAccesible" [class.align-right]="alignRight" [class.mobile-panel]="mobilePanel" [style.top.px]="mobilePanel ? panelTop : null" [style.left.px]="mobilePanel ? panelLeft : null">
         <div class="simple-date-header">
-          <button type="button" class="simple-date-nav" aria-label="Mes anterior" [disabled]="!canMove(-1)" (click)="move(-1)">‹</button>
+          <button type="button" class="simple-date-nav" aria-label="Mes anterior" [disabled]="disabled || !canMove(-1)" (click)="move(-1)">‹</button>
           <strong>{{ monthLabel }}</strong>
-          <button type="button" class="simple-date-nav" aria-label="Mes siguiente" (click)="move(1)">›</button>
+          <button type="button" class="simple-date-nav" aria-label="Mes siguiente" [disabled]="disabled" (click)="move(1)">›</button>
         </div>
         <div class="simple-date-weekdays" aria-hidden="true"><span>Lun</span><span>Mar</span><span>Mié</span><span>Jue</span><span>Vie</span><span>Sáb</span><span>Dom</span></div>
         <div class="simple-date-grid">
           @for (day of days; track $index) {
             @if (day) {
-              <button type="button" class="simple-date-day" [class.is-today]="day === today" [class.is-selected]="day === valor" [disabled]="day < min" [tabIndex]="day === focusedDay ? 0 : -1" [attr.data-date]="day" [attr.aria-label]="dayLabel(day)" (focus)="focusedDay = day" (keydown)="onDayKeydown($event, day)" (click)="select(day)">{{ day.slice(8) }}</button>
+              <button type="button" class="simple-date-day" [class.is-today]="day === today" [class.is-selected]="day === valor" [disabled]="disabled || day < min" [tabIndex]="day === focusedDay ? 0 : -1" [attr.data-date]="day" [attr.aria-label]="dayLabel(day)" (focus)="focusedDay = day" (keydown)="onDayKeydown($event, day)" (click)="select(day)">{{ day.slice(8) }}</button>
             } @else { <span class="simple-date-blank"></span> }
           }
         </div>
+        @if (mostrarLimpiar) {
+          <div class="simple-date-footer">
+            <button type="button" class="simple-date-clear" [disabled]="disabled" (click)="clear()">Limpiar</button>
+          </div>
+        }
       </section>
     }
   </div>`,
 })
-export class SimpleDatePickerComponent implements OnChanges {
+export class SimpleDatePickerComponent implements OnChanges, ControlValueAccessor {
   @Input() valor = '';
   @Input() min = '';
   @Input() etiquetaAccesible = '';
   @Input() mesInicial = '';
   @Input() mostrarAnio = false;
+  @Input() permitirPasado = false;
+  @Input() mostrarLimpiar = false;
   @Output() fechaElegida = new EventEmitter<string>();
   @ViewChild('root') root?: ElementRef<HTMLElement>;
   @ViewChild('trigger') trigger?: ElementRef<HTMLButtonElement>;
@@ -49,6 +58,16 @@ export class SimpleDatePickerComponent implements OnChanges {
   mobilePanel = false;
   panelTop = 0;
   panelLeft = 0;
+  disabled = false;
+  private onChange: (value: string) => void = () => {};
+  private onTouched: () => void = () => {};
+
+  writeValue(value: string | null | undefined) {
+    this.valor = typeof value === 'string' ? value : '';
+  }
+  registerOnChange(fn: (value: string) => void) { this.onChange = fn; }
+  registerOnTouched(fn: () => void) { this.onTouched = fn; }
+  setDisabledState(isDisabled: boolean) { this.disabled = isDisabled; }
 
   ngOnChanges(changes: SimpleChanges) {
     if ((changes['valor'] || changes['min'] || changes['mesInicial']) && !this.open) {
@@ -68,6 +87,7 @@ export class SimpleDatePickerComponent implements OnChanges {
   }
 
   toggle(event: MouseEvent) {
+    if (this.disabled) return;
     if (this.open) {
       this.close();
       return;
@@ -88,6 +108,7 @@ export class SimpleDatePickerComponent implements OnChanges {
   close(restoreFocus = true) {
     if (!this.open) return;
     this.open = false;
+    this.onTouched();
     if (restoreFocus) setTimeout(() => this.trigger?.nativeElement.focus());
   }
 
@@ -112,7 +133,8 @@ export class SimpleDatePickerComponent implements OnChanges {
   canMove(delta: number) {
     const [year, month] = this.month.split('-').map(Number);
     const next = this.localDateString(new Date(year, month - 1 + delta, 1, 12)).slice(0, 7);
-    return next >= (this.min || this.today).slice(0, 7);
+    const earliestMonth = this.min ? this.min.slice(0, 7) : this.permitirPasado ? '' : this.today.slice(0, 7);
+    return !earliestMonth || next >= earliestMonth;
   }
   formatDate(value: string, includeYear = false) {
     const [year, month, day] = value.split('-').map(Number);
@@ -127,8 +149,19 @@ export class SimpleDatePickerComponent implements OnChanges {
     return `${formatted}${day < this.min ? ', no disponible' : ''}`;
   }
   select(day: string) {
-    if (day < this.min) return;
+    if (this.disabled || day < this.min) return;
+    this.valor = day;
+    this.onChange(day);
+    this.onTouched();
     this.fechaElegida.emit(day);
+    this.close();
+  }
+  clear() {
+    if (this.disabled) return;
+    this.valor = '';
+    this.onChange('');
+    this.onTouched();
+    this.fechaElegida.emit('');
     this.close();
   }
   onDayKeydown(event: KeyboardEvent, day: string) {
