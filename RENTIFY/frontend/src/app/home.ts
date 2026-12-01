@@ -3,10 +3,11 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Page, Property, message } from './core';
 import { PropertyCardComponent, StatusComponent } from './shared';
+import { SimpleDatePickerComponent } from './simple-date-picker';
 
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, PropertyCardComponent, StatusComponent],
+  imports: [FormsModule, RouterLink, PropertyCardComponent, StatusComponent, SimpleDatePickerComponent],
   template: `<section class="home-hero guest-home-hero">
     <div class="guest-home-copy">
       <span class="eyebrow">ALQUILERES TEMPORARIOS EN ARGENTINA</span>
@@ -61,8 +62,8 @@ import { PropertyCardComponent, StatusComponent } from './shared';
           }
         </div>
       </label>
-      <label>Ingreso<input name="fecha_desde" type="date" [(ngModel)]="filters.fecha_desde" /></label>
-      <label>Egreso<input name="fecha_hasta" type="date" [(ngModel)]="filters.fecha_hasta" /></label>
+      <app-simple-date-picker [valor]="dateValue('fecha_desde')" [min]="today" etiquetaAccesible="Ingreso" (fechaElegida)="onCheckInChange($event)" />
+      <app-simple-date-picker [valor]="dateValue('fecha_hasta')" [min]="minCheckOut" [mesInicial]="dateMonth('fecha_desde')" etiquetaAccesible="Egreso" (fechaElegida)="onCheckOutChange($event)" />
       <label>Huéspedes<input name="capacidad" type="number" min="1" [(ngModel)]="filters.capacidad" /></label>
       <button>Buscar <span>↗</span></button>
     </form>
@@ -107,6 +108,29 @@ export class HomeComponent implements OnInit, OnDestroy {
   private transitionTimer?: ReturnType<typeof setTimeout>;
   private settleTimer?: ReturnType<typeof setTimeout>;
   filters: Record<string, string | number> = { ubicacion: '', fecha_desde: '', fecha_hasta: '', capacidad: '' };
+  readonly today = this.localDateString(new Date());
+  dateValue(key: 'fecha_desde' | 'fecha_hasta') { return String(this.filters[key] || ''); }
+  dateMonth(key: 'fecha_desde' | 'fecha_hasta') { return this.dateValue(key).slice(0, 7); }
+  get minCheckOut() {
+    const ingreso = String(this.filters.fecha_desde || '');
+    return this.addLocalDays(ingreso || this.today, 1);
+  }
+  onCheckInChange(value: string | number) {
+    const ingreso = String(value || '');
+    this.filters.fecha_desde = ingreso;
+    const egreso = String(this.filters.fecha_hasta || '');
+    if (ingreso && egreso && ingreso >= egreso) this.filters.fecha_hasta = '';
+  }
+  onCheckOutChange(value: string) { this.filters.fecha_hasta = value; }
+  private localDateString(date: Date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+  private addLocalDays(value: string, days: number) {
+    const [year, month, day] = value.split('-').map(Number);
+    const date = new Date(year, month - 1, day, 12);
+    date.setDate(date.getDate() + days);
+    return this.localDateString(date);
+  }
   locationOpen = false;
   activeLocationIndex = -1;
   get locationSuggestions() {
