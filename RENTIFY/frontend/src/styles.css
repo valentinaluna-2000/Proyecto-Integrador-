@@ -3194,6 +3194,8 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
 .property-editor-page .editor-layout h2 { margin-top: 0; }
 .property-editor-page .editor-layout h3 { margin-top: 28px; }
 
+.property-editor-page .location-selector { margin-bottom: 24px; }
+
 /* Custom time picker: calendar surface and Rentify selection colors. */
 app-time-picker {
   display: block;
@@ -3351,6 +3353,7 @@ app-time-picker.time-picker-open-up .rentify-time-popover { bottom: calc(100% + 
   .rentify-time-trigger,
   .rentify-time-option { transition-duration: 1ms; }
 }
+
 .error-page { display: grid; place-items: center; min-height: min(70vh, 700px); text-align: center; padding-block: 56px; }
 .error-page__content { display: grid; justify-items: center; max-width: 480px; }
 .error-page__eyebrow { margin-bottom: 8px; color: var(--color-text-secondary); font-size: 0.875rem; font-weight: 700; }

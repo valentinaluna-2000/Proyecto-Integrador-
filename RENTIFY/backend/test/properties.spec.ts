@@ -1,5 +1,31 @@
 import { PropertiesService } from '../src/properties/properties.service';
 import { ImagenPropiedad, Propiedad } from '../src/persistence/entities';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
+import { PropertyDto, UpdatePropertyDto } from '../src/common/dtos';
+import { validationMessages } from '../src/common/validation';
+
+describe.each([PropertyDto, UpdatePropertyDto])('Descripción de propiedad en %s', (Dto) => {
+  const errorsFor = (descripcion: unknown) =>
+    validateSync(plainToInstance(Dto, { descripcion })).filter((error) => error.property === 'descripcion');
+  test.each([
+    ['', false],
+    ['a'.repeat(19), false],
+    ['a'.repeat(20), true],
+    ['Una casa cómoda con patio y cocina equipada.', true],
+    ['a'.repeat(1000), true],
+    ['a'.repeat(1001), false],
+    ['¡Cómodo! Nº 42, jardín, Wi-Fi y café ☕.', true],
+    [' '.repeat(25), false],
+  ])('valida límite y contenido %#', (value, valid) => {
+    expect(errorsFor(value).length === 0).toBe(valid);
+  });
+  test('informa límites claramente y exige texto', () => {
+    expect(validationMessages(errorsFor('corta'))).toContain('La descripción debe tener al menos 20 caracteres.');
+    expect(validationMessages(errorsFor('a'.repeat(1001)))).toContain('La descripción no puede superar los 1000 caracteres.');
+    expect(errorsFor(123).length).toBeGreaterThan(0);
+  });
+});
 
 describe('Listado de propiedades', () => {
   test('resuelve la portada en la consulta principal y no ejecuta una consulta por propiedad', async () => {

@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, Directive, ElementRef, HostListener, inject, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, Directive, DoCheck, ElementRef, HostListener, inject, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { Api, Auth, Page, Property, message, money, dateLabel } from './core';
@@ -8,13 +8,19 @@ import { TimePickerComponent } from './time-picker';
 import { createLocationSelector, numericCoordinates, onMapFailure, Coordinates } from './google-maps';
 
 @Directive({ selector: 'textarea.expanding-textarea', standalone: true })
-export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
+export class ExpandingTextareaDirective implements AfterViewInit, DoCheck, OnDestroy {
   private observer?: ResizeObserver;
+  private lastValue = '';
   constructor(private element: ElementRef<HTMLTextAreaElement>) {}
   ngAfterViewInit() {
     this.resize();
+    requestAnimationFrame(() => this.resize());
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(this.element.nativeElement);
+  }
+  ngDoCheck() {
+    const value = this.element.nativeElement.value;
+    if (value !== this.lastValue) this.resize();
   }
   @HostListener('input') onInput() {
     this.resize();
@@ -24,6 +30,7 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
   }
   private resize() {
     const textarea = this.element.nativeElement;
+    this.lastValue = textarea.value;
     textarea.style.height = '47px';
     textarea.style.height = `${Math.max(47, textarea.scrollHeight)}px`;
   }
@@ -703,15 +710,15 @@ export class AdminPropertiesComponent implements OnInit {
             >
           </div>
           <label
-            >Descripción<textarea
+            >Descripción (obligatoria)<textarea
               name="descripcion"
               [(ngModel)]="data.descripcion"
               required
-              minlength="1"
-              maxlength="5000"
+              minlength="20"
+              maxlength="1000"
               rows="1"
               class="expanding-textarea"
-            ></textarea></label
+            ></textarea><span class="small muted">Entre 20 y 1000 caracteres.</span></label
           ><label
             >Dirección<textarea name="direccion" [(ngModel)]="data.direccion" required minlength="1" maxlength="250" rows="1" class="expanding-textarea"></textarea></label>
           <div class="form-grid">
