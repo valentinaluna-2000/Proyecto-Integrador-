@@ -3165,7 +3165,167 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
 .property-editor-page .editor-layout aside { display: grid; align-content: start; gap: 4px; }
 .property-editor-page .editor-layout h2 { margin-top: 0; }
 .property-editor-page .editor-layout h3 { margin-top: 28px; }
+
 .property-editor-page .location-selector { margin-bottom: 24px; }
+
+/* Custom time picker: calendar surface and Rentify selection colors. */
+app-time-picker {
+  display: block;
+  min-width: 0;
+  position: relative;
+}
+app-time-picker.time-picker-open { z-index: 30; }
+.rentify-time-field { position: relative; }
+.rentify-time-label {
+  display: block;
+  margin: 0;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+.rentify-time-trigger {
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  justify-content: space-between;
+  margin-top: 7px;
+  min-height: 47px;
+  padding: 10px 12px;
+  text-align: left;
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease, background-color var(--motion-fast) ease;
+  width: 100%;
+}
+.rentify-time-trigger:hover:not(:disabled),
+app-time-picker.time-picker-open .rentify-time-trigger {
+  background: color-mix(in srgb, var(--surface-secondary) 38%, white);
+  border-color: color-mix(in srgb, var(--rentify-primary) 36%, var(--line));
+}
+.rentify-time-trigger:focus-visible,
+.rentify-time-close:focus-visible,
+.rentify-time-option:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 1;
+}
+.rentify-time-trigger:disabled { color: var(--color-disabled); cursor: not-allowed; }
+.rentify-time-trigger svg { color: var(--rentify-primary); flex: 0 0 19px; height: 19px; width: 19px; }
+.rentify-time-popover {
+  animation: rentify-time-enter var(--motion-fast) var(--motion-ease-out) both;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  left: 0;
+  padding: 12px;
+  position: absolute;
+  top: calc(100% + 8px);
+  width: min(340px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  z-index: 31;
+}
+app-time-picker.time-picker-align-end .rentify-time-popover { left: auto; right: 0; }
+app-time-picker.time-picker-open-up .rentify-time-popover { bottom: calc(100% + 8px); top: auto; }
+.rentify-time-popover__header {
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  color: var(--rentify-primary);
+  display: flex;
+  font-size: 13px;
+  font-weight: 700;
+  justify-content: space-between;
+  margin: -2px 0 10px;
+  padding: 0 0 9px;
+}
+.rentify-time-close {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: grid;
+  font-size: 20px;
+  height: 32px;
+  line-height: 1;
+  padding: 0;
+  place-items: center;
+  width: 32px;
+}
+.rentify-time-close:hover { background: var(--surface-secondary); color: var(--rentify-primary); }
+.rentify-time-columns { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(58px, .85fr); }
+.rentify-time-column { min-width: 0; }
+.rentify-time-column h3 {
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  margin: 0 0 5px;
+  text-align: center;
+  text-transform: uppercase;
+}
+.rentify-time-options {
+  display: grid;
+  gap: 3px;
+  max-height: min(216px, calc(100dvh - 240px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+  scrollbar-color: color-mix(in srgb, var(--rentify-primary) 24%, var(--line)) transparent;
+  scrollbar-width: thin;
+}
+.rentify-time-option {
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-height: 34px;
+  padding: 5px 4px;
+  transition: background-color var(--motion-fast) ease, color var(--motion-fast) ease;
+  width: 100%;
+}
+.rentify-time-option:hover:not(.is-selected) { background: color-mix(in srgb, var(--rentify-secondary) 22%, white); }
+.rentify-time-option.is-selected {
+  background: var(--rentify-accent);
+  color: var(--color-on-accent);
+  font-weight: 700;
+}
+.rentify-time-option.is-selected:hover { background: var(--rentify-accent-hover); }
+.rentify-time-popover__hint {
+  border-top: 1px solid var(--line);
+  color: var(--text-secondary);
+  font-size: 11px;
+  margin: 9px 0 0;
+  padding-top: 8px;
+  text-align: center;
+}
+@keyframes rentify-time-enter {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (max-width: 420px) {
+  .rentify-time-popover { width: min(320px, calc(100vw - 32px)); }
+  .rentify-time-columns { gap: 5px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(52px, .85fr); }
+  .rentify-time-popover { padding: 10px; }
+  .rentify-time-option { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rentify-time-popover { animation-duration: 1ms; }
+  .rentify-time-trigger,
+  .rentify-time-option { transition-duration: 1ms; }
+}
+
 .error-page { display: grid; place-items: center; min-height: min(70vh, 700px); text-align: center; padding-block: 56px; }
 .error-page__content { display: grid; justify-items: center; max-width: 480px; }
 .error-page__eyebrow { margin-bottom: 8px; color: var(--color-text-secondary); font-size: 0.875rem; font-weight: 700; }
@@ -3425,3 +3585,6 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
   .guest-how .step-card:hover { transform: none; }
   .guest-benefit-card:hover { transform: none; }
 }
+
+/* Keep property preference controls clearly separated from the schedule. */
+.property-editor-page .editor-layout article .form-grid + .inline { margin-top: 28px; }
