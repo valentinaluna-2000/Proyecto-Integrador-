@@ -297,7 +297,7 @@ export class CatalogComponent implements OnInit {
     @if (property; as p) {
       <div class="detail-heading">
         <div>
-          <span class="eyebrow">{{ p.tipo }} · {{ p.capacidad }} HUÉSPEDES</span>
+          <span class="eyebrow">{{ p.tipo.toUpperCase() }} · {{ p.capacidad }} HUÉSPEDES</span>
           <h1>{{ p.nombre }}</h1>
           <p class="muted">⌖ {{ p.direccion }}</p>
         </div>
@@ -332,15 +332,15 @@ export class CatalogComponent implements OnInit {
           <section class="detail-section map-section">
             <h2>Por acá vas a estar</h2>
             <p>{{ p.direccion }}</p>
-
-            @if (mapStatus !== 'unavailable') {
+            @if (mapUrl) {
               <div class="property-map-frame">
-                <div
-                  #mapContainer
-                  class="property-map"
-                  role="region"
-                  aria-label="Ubicación de la propiedad en Google Maps"
-                ></div>
+                <iframe
+                  title="Ubicación de la propiedad en Google Maps"
+                  [src]="mapUrl"
+                  loading="lazy"
+                  referrerpolicy="no-referrer-when-downgrade"
+                  (error)="mapUrl = null"
+                ></iframe>
               </div>
             } @else {
               <p class="notice">El mapa no está disponible por el momento.</p>
