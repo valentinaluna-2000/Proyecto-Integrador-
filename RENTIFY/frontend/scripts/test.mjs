@@ -9,6 +9,58 @@ const calendar = require('../out-tsc/app/app/calendar-domain.js');
 const { synchronizeAuthSession } = require('../out-tsc/app/app/auth-session.js');
 const ts = require('typescript');
 
+function errorApiHarness(status, currentUrl = '/propiedades', body = { message: 'Error de prueba' }) {
+  class Router {}
+  const navigations = [];
+  const router = { url: currentUrl, navigateByUrl: async (url) => { navigations.push(url); router.url = url; return true; } };
+  const mocks = {
+    '@angular/core': { Injectable: () => () => {}, inject: (token) => token === Router ? router : undefined, signal: () => () => null },
+    '@angular/router': { Router },
+    '@supabase/supabase-js': { createClient: () => ({}) },
+    './auth-session': { synchronizeAuthSession: () => {} },
+  };
+  const source = readFileSync(new URL('../src/app/core.ts', import.meta.url), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, useDefineForClassFields: false } }).outputText;
+  const exports = {};
+  const fetch = status === 'network' ? async () => { throw new Error('red'); } : async () => ({ ok: status < 400, status, json: async () => body });
+  vm.runInNewContext(code, { exports, require: (name) => { if (!mocks[name]) throw new Error(`Import inesperado: ${name}`); return mocks[name]; }, fetch, FormData, AbortSignal, URLSearchParams, setTimeout });
+  return { api: new exports.Api(), navigations };
+}
+
+test('solo HTTP 500 navega a error 500 y conserva el error', async () => {
+  const h = errorApiHarness(500);
+  await assert.rejects(h.api.request('/ejemplo'), /Error de prueba/);
+  assert.deepEqual(h.navigations, ['/error/500']);
+});
+for (const status of [400, 401, 403, 404, 409, 429, 503, 'network']) {
+  test(`error ${status} conserva su comportamiento y no navega a 500`, async () => {
+    const h = errorApiHarness(status);
+    await assert.rejects(h.api.request('/ejemplo'), status === 'network' ? /No pudimos conectar/ : /Error de prueba/);
+    assert.equal(h.navigations.length, 0);
+  });
+}
+test('HTTP 500 en la página de error no provoca navegación repetida', async () => {
+  const h = errorApiHarness(500, '/error/500?origen=detalle');
+  await assert.rejects(h.api.request('/ejemplo'));
+  assert.equal(h.navigations.length, 0);
+});
+test('respuesta de clima disponible false no navega a error', async () => {
+  const h = errorApiHarness(200, '/', { disponible: false, message: 'No disponible' });
+  const result = await h.api.request('/properties/1/weather');
+  assert.equal(result.disponible, false);
+  assert.equal(h.navigations.length, 0);
+});
+test('rutas de error conservan 404, 500 y vínculo de regreso al inicio', () => {
+  const routes = readFileSync(new URL('../src/app/routes.ts', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../src/app/error-page.ts', import.meta.url), 'utf8');
+  assert.match(routes, /path: 'error\/500', data: \{ code: 500 \}/);
+  assert.match(routes, /path: '\*\*', data: \{ code: 404 \}/);
+  assert.ok(routes.indexOf("path: 'error/500'") < routes.indexOf("path: '**'"));
+  assert.match(page, /routerLink="\/"/);
+  assert.match(page, /No pudimos encontrar esta página/);
+  assert.match(page, /Tuvimos un problema interno/);
+});
+
 function mapsHarness() {
   const scripts = [], maps = [], markers = [];
   const window = {};
@@ -110,6 +162,7 @@ function locationEditorHarness(id = 0, failMap = false) {
     '@angular/router': { ...tokens, RouterLink: class {} },
     './core': { ...tokens, message: (error) => error.message, money: () => '', dateLabel: () => '' },
     './shared': { StatusComponent: class {} },
+    './simple-date-picker': { SimpleDatePickerComponent: class {} },
     './google-maps': { numericCoordinates: geo.numericCoordinates, onMapFailure: () => () => {}, createLocationSelector: async (_element, position, _key, callback) => { initial = position; selected = callback; if (failMap) throw new Error('fallo'); return selector; } },
   };
   const source = readFileSync(new URL('../src/app/admin.ts', import.meta.url), 'utf8');
@@ -153,13 +206,14 @@ function mapDetailHarness(createMap = async () => ({ map: {} })) {
   const templates = new Map();
   const geo = mapsHarness().exports;
   const mocks = {
-    '@angular/core': { Component: (metadata) => (target) => { templates.set(target.name, metadata.template); }, ViewChild: () => () => {}, inject: (token) => services.get(token) },
+    '@angular/core': { Component: (metadata) => (target) => { templates.set(target.name, metadata.template); }, ViewChild: () => () => {}, HostListener: () => () => {}, inject: (token) => services.get(token) },
     '@angular/forms': { FormsModule: class FormsModule {} },
     '@angular/router': { ...tokens, RouterLink: class RouterLink {} },
     'decimal.js': require('decimal.js'),
     './core': { ...tokens, message: (error) => error.message, money: () => '' },
     './shared': { PropertyCardComponent: class {}, StatusComponent: class {} },
     './calendar': { AvailabilityCalendarComponent: class {} },
+    './simple-date-picker': { SimpleDatePickerComponent: class {} },
     './google-maps': { coordinates: geo.coordinates, createPropertyMap: createMap, onMapFailure: () => () => {} },
   };
   const source = readFileSync(new URL('../src/app/catalog.ts', import.meta.url), 'utf8');
