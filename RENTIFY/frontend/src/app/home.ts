@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Page, Property, message } from './core';
@@ -46,12 +46,21 @@ import { PropertyCardComponent, StatusComponent } from './shared';
   <section class="home-section quick-search guest-quick-search">
     <div><span class="eyebrow">PLANIFICÁ TU VIAJE</span><h2>¿A dónde vamos?</h2></div>
     <form class="search-panel" (ngSubmit)="search()">
-      <label class="wide">Destino<select name="ubicacion" [(ngModel)]="filters.ubicacion">
-        <option value="">Todas las ubicaciones</option>
-        @for (ubicacion of ubicaciones; track ubicacion) {
-          <option [value]="ubicacion">{{ ubicacion }}</option>
-        }
-      </select></label>
+      <label class="wide location-field">Destino
+        <div class="location-autocomplete">
+          <input name="ubicacion" [(ngModel)]="filters.ubicacion" placeholder="Escribí una ubicación" role="combobox" aria-autocomplete="list" aria-controls="home-location-options" [attr.aria-expanded]="locationOpen && locationSuggestions.length > 0" [attr.aria-activedescendant]="activeLocationIndex >= 0 ? 'home-location-option-' + activeLocationIndex : null" (focus)="openLocationSuggestions()" (input)="onLocationInput()" (keydown)="onLocationKeydown($event)" />
+          @if (filters.ubicacion) {
+            <button type="button" class="location-clear" aria-label="Limpiar ubicación" (mousedown)="$event.preventDefault()" (click)="clearLocation()">×</button>
+          }
+          @if (locationOpen && locationSuggestions.length) {
+            <div id="home-location-options" class="location-suggestions" role="listbox">
+              @for (ubicacion of locationSuggestions; track ubicacion; let i = $index) {
+                <button type="button" role="option" [id]="'home-location-option-' + i" [attr.aria-selected]="activeLocationIndex === i" [class.is-active]="activeLocationIndex === i" (mousedown)="$event.preventDefault()" (click)="selectLocation(ubicacion)">{{ ubicacion }}</button>
+              }
+            </div>
+          }
+        </div>
+      </label>
       <label>Ingreso<input name="fecha_desde" type="date" [(ngModel)]="filters.fecha_desde" /></label>
       <label>Egreso<input name="fecha_hasta" type="date" [(ngModel)]="filters.fecha_hasta" /></label>
       <label>Huéspedes<input name="capacidad" type="number" min="1" [(ngModel)]="filters.capacidad" /></label>
@@ -98,6 +107,66 @@ export class HomeComponent implements OnInit, OnDestroy {
   private transitionTimer?: ReturnType<typeof setTimeout>;
   private settleTimer?: ReturnType<typeof setTimeout>;
   filters: Record<string, string | number> = { ubicacion: '', fecha_desde: '', fecha_hasta: '', capacidad: '' };
+  locationOpen = false;
+  activeLocationIndex = -1;
+  get locationSuggestions() {
+    const query = this.normalizeLocation(String(this.filters.ubicacion || ''));
+    return this.ubicaciones
+      .filter((location) => !query || this.normalizeLocation(location).includes(query))
+      .slice(0, 8);
+  }
+  // Compara ubicaciones ignorando mayúsculas, tildes y espacios repetidos.
+  private normalizeLocation(value: string) {
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-AR').trim().replace(/\s+/g, ' ');
+  }
+  openLocationSuggestions() {
+    this.locationOpen = true;
+  }
+  onLocationInput() {
+    this.locationOpen = true;
+    this.activeLocationIndex = -1;
+  }
+  clearLocation() {
+    this.filters.ubicacion = '';
+    this.locationOpen = true;
+    this.activeLocationIndex = -1;
+  }
+  selectLocation(location: string) {
+    this.filters.ubicacion = location;
+    this.locationOpen = false;
+    this.activeLocationIndex = -1;
+  }
+  onLocationKeydown(event: KeyboardEvent) {
+    const count = this.locationSuggestions.length;
+    if (event.key === 'Escape') {
+      this.locationOpen = false;
+      this.activeLocationIndex = -1;
+    } else if (event.key === 'ArrowDown' && count) {
+      event.preventDefault();
+      this.locationOpen = true;
+      this.activeLocationIndex = (this.activeLocationIndex + 1) % count;
+    } else if (event.key === 'ArrowUp' && count) {
+      event.preventDefault();
+      this.locationOpen = true;
+      this.activeLocationIndex = this.activeLocationIndex <= 0 ? count - 1 : this.activeLocationIndex - 1;
+    } else if (event.key === 'Enter' && this.locationOpen && this.activeLocationIndex >= 0) {
+      event.preventDefault();
+      this.selectLocation(this.locationSuggestions[this.activeLocationIndex]);
+    }
+  }
+  @HostListener('document:click', ['$event'])
+  closeLocationSuggestionsOutside(event: MouseEvent) {
+    if (event.target instanceof Element && event.target.closest('.location-autocomplete')) return;
+    this.locationOpen = false;
+    this.activeLocationIndex = -1;
+  }
+  private locationForSearch() {
+    const query = String(this.filters.ubicacion || '');
+    if (!query.trim()) return '';
+    const normalized = this.normalizeLocation(query);
+    const matches = this.ubicaciones.filter((location) => this.normalizeLocation(location).includes(normalized));
+    return matches.length === 1 ? matches[0] : query;
+  }
   get activeProperty() {
     return this.properties[this.activeIndex];
   }
@@ -129,7 +198,7 @@ export class HomeComponent implements OnInit, OnDestroy {
       const location = property.direccion.trim().replace(/\s+/g, ' ');
       // Evita ofrecer domicilios con números de calle.
       if (!location || /\d/.test(location)) continue;
-      const key = location.toLocaleLowerCase('es-AR');
+      const key = this.normalizeLocation(location);
       if (!unique.has(key)) unique.set(key, location);
     }
     this.ubicaciones = [...unique.values()].sort((a, b) => a.localeCompare(b, 'es-AR'));
@@ -158,7 +227,8 @@ export class HomeComponent implements OnInit, OnDestroy {
     this.transitionTimer = setTimeout(change, reducedMotion ? 0 : 140);
   }
   async search() {
-    const queryParams = Object.fromEntries(Object.entries(this.filters).filter(([, value]) => value !== ''));
+    const filters = { ...this.filters, ubicacion: this.locationForSearch() };
+    const queryParams = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ''));
     await this.router.navigate(['/propiedades'], { queryParams });
   }
   hideUnavailableImage(event: Event) {
