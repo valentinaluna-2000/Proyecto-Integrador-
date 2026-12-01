@@ -271,7 +271,7 @@ export class HomeComponent implements OnInit, OnDestroy {
       this.transitionTimer = setTimeout(() => {
         this.activeIndex = nextIndex;
         this.settleTimer = setTimeout(() => (this.transitioning = false), 90);
-      }, 180);
+      }, 260);
     };
     const imageUrl = this.featured[nextIndex].imagenes[0]?.url;
     if (!imageUrl) {
