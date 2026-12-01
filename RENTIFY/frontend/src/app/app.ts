@@ -27,6 +27,9 @@ import { Auth } from './core';
       </div>
     </header>
     <aside class="admin-sidebar">
+      <nav class="admin-nav admin-nav-home" aria-label="Inicio de administración">
+        <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Inicio</a>
+      </nav>
       <span class="admin-sidebar-label">Tu operación</span>
       <nav class="admin-nav" aria-label="Administración">
         <a routerLink="/admin" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Dashboard</a>

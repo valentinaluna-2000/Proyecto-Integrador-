@@ -680,7 +680,7 @@ export class AdminPropertiesComponent implements OnInit {
 }
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, StatusComponent, ExpandingTextareaDirective, SimpleDatePickerComponent],
+  imports: [FormsModule, RouterLink, StatusComponent, ExpandingTextareaDirective],
   template: `<div class="page property-editor-page" [class.property-editor-page--create]="!id">
     <a routerLink="/admin/propiedades" class="back">← Propiedades</a>
     <h1>{{ id ? 'Editar propiedad' : 'Nuevo lugar, nuevas historias' }}</h1>
@@ -908,56 +908,8 @@ export class AdminPropertiesComponent implements OnInit {
                   </button>
                 </div>
               }
-            </div>
-          </article>
-          <article class="surface">
-            <h2>Períodos bloqueados</h2>
-            <form #blockForm="ngForm" (ngSubmit)="blockForm.valid && saveBlock()">
-              <app-simple-date-picker
-                name="block_from"
-                [(ngModel)]="block.fecha_desde"
-                etiquetaAccesible="Desde"
-                [mostrarAnio]="true"
-                [permitirPasado]="true"
-                required
-              /><app-simple-date-picker
-                name="block_to"
-                [(ngModel)]="block.fecha_hasta"
-                etiquetaAccesible="Hasta (exclusivo)"
-                [mostrarAnio]="true"
-                [permitirPasado]="true"
-                required
-              />
-              <label
-                >Motivo<textarea
-                  name="block_reason"
-                  [(ngModel)]="block.motivo"
-                  required
-                  minlength="3"
-                  maxlength="300"
-                  rows="1"
-                  class="expanding-textarea"
-                ></textarea></label
-              ><button [disabled]="busy || blockForm.invalid">
-                {{ blockId ? 'Actualizar período' : 'Bloquear fechas' }}
-              </button>
-              @if (blockId) {
-                <button type="button" class="text-button" (click)="resetBlock()">
-                  Cancelar edición
-                </button>
-              }
-            </form>
-            @for (b of blocks; track b.id) {
-              <div class="blocked-row">
-                <b>{{ b.fecha_desde }} → {{ b.fecha_hasta }}</b>
-                <p>{{ b.motivo }}</p>
-                <button class="text-button" (click)="editBlock(b)">Editar</button
-                ><button class="text-button" (click)="removeBlock(b.id)" [disabled]="busy">
-                  Eliminar
-                </button>
-              </div>
-            }
-          </article>
+            </article>
+          }
         </aside>
     </div>
   </div>`,
@@ -1043,7 +995,8 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
     return this.data['hora_checkin'] >= '12:00' ? '00:00' : this.data['hora_checkin'];
   }
   openTimePicker(event: MouseEvent) {
-    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    event.stopPropagation();
     const input = (event.currentTarget as HTMLLabelElement).querySelector<HTMLInputElement>('input[type="time"]');
     if (!input) return;
     const picker = input as HTMLInputElement & { showPicker?: () => void };
@@ -1052,7 +1005,7 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
         picker.showPicker();
         return;
       } catch {
-        // El navegador puede bloquear showPicker; el input conserva su foco nativo.
+        // Keep the native control focused when the browser blocks the picker.
       }
     }
     input.focus();
