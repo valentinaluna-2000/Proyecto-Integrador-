@@ -167,7 +167,7 @@ export class ReservationsComponent implements OnInit {
         }
         @for (p of r.pagos; track p.id) {
           <p>
-            {{ date(p.fecha) }} · {{ money(p.monto) }} · <strong>{{ p.estado }}</strong>
+            {{ date(p.fecha) }} · {{ money(p.monto) }} · <strong class="badge" [attr.data-state]="p.estado">{{ p.estado }}</strong>
           </p>
         }
         @if (r.cancelacion) {

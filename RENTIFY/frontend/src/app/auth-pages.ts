@@ -22,7 +22,8 @@ import { StatusComponent } from './shared';
                   <label>Nombre<input name="nombre" [(ngModel)]="data.nombre" minlength="2" maxlength="80" required autocomplete="given-name" /></label>
                   <label>Apellido<input name="apellido" [(ngModel)]="data.apellido" minlength="2" maxlength="80" required autocomplete="family-name" /></label>
                   <label>Documento<input name="documento" [(ngModel)]="data.documento" minlength="5" maxlength="30" required autocomplete="off" /></label>
-                  <label>Teléfono<input name="telefono" [(ngModel)]="data.telefono" type="tel" required autocomplete="tel" /></label>
+                  <label>Teléfono (sin 0 ni 15)<input #telefono="ngModel" name="telefono" [(ngModel)]="data.telefono" (input)="sanitizePhone($event)" type="tel" inputmode="numeric" required autocomplete="tel" maxlength="10" pattern="[0-9]{10}" placeholder="351 1234567" />
+                  </label>
                 </div>
                 <label>Fecha de nacimiento<input name="fecha_nacimiento" [(ngModel)]="data.fecha_nacimiento" type="date" required autocomplete="bday" /></label>
                 <label>Correo electrónico<input name="email" type="email" [(ngModel)]="data.email" autocomplete="email" required placeholder="vos@ejemplo.com" /></label>
@@ -48,7 +49,6 @@ import { StatusComponent } from './shared';
                 <a class="auth-forgot" routerLink="/auth/recuperar">¿Olvidaste tu contraseña?</a>
                 <button class="full auth-submit" [disabled]="busy || transitioning || loginForm.invalid">Iniciar sesión</button>
               </form>
-              <a class="text-link auth-resend" routerLink="/auth/reenviar">Reenviar correo de verificación</a>
             </div>
           </section>
         </div>
@@ -279,6 +279,13 @@ export class AuthPageComponent implements OnInit {
         history.replaceState(null, '', location.pathname);
       }
     }
+  }
+  // Conserva únicamente los diez dígitos del teléfono mientras se escribe.
+  sanitizePhone(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const value = input.value.replace(/\D/g, '').slice(0, 10);
+    input.value = value;
+    this.data['telefono'] = value;
   }
   async submit() {
     this.error = '';

@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { Api, Auth, Page, Property, message, money, dateLabel } from './core';
 import { StatusComponent } from './shared';
+import { SimpleDatePickerComponent } from './simple-date-picker';
 import { createLocationSelector, numericCoordinates, onMapFailure, Coordinates } from './google-maps';
 
 @Directive({ selector: 'textarea.expanding-textarea', standalone: true })
@@ -28,7 +29,7 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
 }
 @Component({
   standalone: true,
-  imports: [RouterLink, StatusComponent],
+imports: [RouterLink, StatusComponent],
   template: `<div class="page admin-view admin-dashboard admin-dashboard-home">
     <div class="admin-page-heading">
       <div>
@@ -283,7 +284,7 @@ export class AdminDashboardComponent implements OnInit {
 }
 @Component({
   standalone: true,
-  imports: [RouterLink, StatusComponent, FormsModule],
+  imports: [RouterLink, StatusComponent, FormsModule, SimpleDatePickerComponent],
   template: `<div class="page admin-view" [class.admin-dashboard]="dashboard" [class.admin-reports]="!dashboard">
     <div class="admin-page-heading">
       <div>
@@ -309,8 +310,8 @@ export class AdminDashboardComponent implements OnInit {
           <option value="custom">Rango personalizado</option>
         </select>
       </label>
-      <label>Desde<input name="desde" type="date" [(ngModel)]="from" (ngModelChange)="period = 'custom'" /></label>
-      <label>Hasta (exclusivo)<input name="hasta" type="date" [(ngModel)]="to" (ngModelChange)="period = 'custom'" /></label>
+      <app-simple-date-picker name="desde" [(ngModel)]="from" (ngModelChange)="period = 'custom'" etiquetaAccesible="Desde" [mostrarAnio]="true" [permitirPasado]="true" [mostrarLimpiar]="true" />
+      <app-simple-date-picker name="hasta" [(ngModel)]="to" (ngModelChange)="period = 'custom'" etiquetaAccesible="Hasta (exclusivo)" [mostrarAnio]="true" [permitirPasado]="true" [mostrarLimpiar]="true" />
       <label>Propiedad
         <select name="property" [(ngModel)]="propertyId">
           <option value="">Todas</option>
@@ -679,8 +680,8 @@ export class AdminPropertiesComponent implements OnInit {
 }
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, StatusComponent, ExpandingTextareaDirective],
-  template: `<div class="page property-editor-page">
+  imports: [FormsModule, RouterLink, StatusComponent, ExpandingTextareaDirective, SimpleDatePickerComponent],
+  template: `<div class="page property-editor-page" [class.property-editor-page--create]="!id">
     <a routerLink="/admin/propiedades" class="back">← Propiedades</a>
     <h1>{{ id ? 'Editar propiedad' : 'Nuevo lugar, nuevas historias' }}</h1>
     <app-status [loading]="loading" [error]="error" [success]="success" />
@@ -773,13 +774,13 @@ export class AdminPropertiesComponent implements OnInit {
                 max="36"
                 [(ngModel)]="data.limite_meses_reserva"
                 required /></label
-            ><label
+            ><label class="time-picker-label" (click)="openTimePicker($event)"
               >Hora de ingreso<input
                 name="checkin"
                 type="time"
                 [(ngModel)]="data.hora_checkin"
                 required /></label
-            ><label
+            ><label class="time-picker-label" (click)="openTimePicker($event)"
               >Hora de egreso<input
                 name="checkout"
                 type="time"
@@ -799,24 +800,18 @@ export class AdminPropertiesComponent implements OnInit {
           </div>
           <h3>Precio y disponibilidad</h3>
           <div class="form-grid">
-            <label
-              >Precio por noche (ARS)<input
-                name="precio"
-                type="number"
-                min="0.01"
-                step="0.01"
-                [(ngModel)]="data.precio_noche"
-                required /></label
-            ><label
-              >Seña (%)<input
-                name="sena"
-                type="number"
-                min="0.01"
-                max="100"
-                step="0.01"
-                [(ngModel)]="data.porcentaje_sena"
-                required
-            /></label>
+            <label>Precio por noche (ARS)
+              <span class="input-affix">
+                <span aria-hidden="true">$</span>
+                <input name="precio" type="number" min="0.01" step="0.01" [(ngModel)]="data.precio_noche" required />
+              </span>
+            </label>
+            <label>Seña (%)
+              <span class="input-affix input-affix--suffix">
+                <input name="sena" type="number" min="0.01" max="100" step="0.01" [(ngModel)]="data.porcentaje_sena" required />
+                <span aria-hidden="true">%</span>
+              </span>
+            </label>
           </div>
           <label
             >Estado<select name="estado" [(ngModel)]="data.estado">
@@ -857,19 +852,22 @@ export class AdminPropertiesComponent implements OnInit {
           <article class="surface">
             <h2>Períodos bloqueados</h2>
             <form #blockForm="ngForm" (ngSubmit)="blockForm.valid && saveBlock()">
+              <app-simple-date-picker
+                name="block_from"
+                [(ngModel)]="block.fecha_desde"
+                etiquetaAccesible="Desde"
+                [mostrarAnio]="true"
+                [permitirPasado]="true"
+                required
+              /><app-simple-date-picker
+                name="block_to"
+                [(ngModel)]="block.fecha_hasta"
+                etiquetaAccesible="Hasta (exclusivo)"
+                [mostrarAnio]="true"
+                [permitirPasado]="true"
+                required
+              />
               <label
-                >Desde<input
-                  type="date"
-                  name="block_from"
-                  [(ngModel)]="block.fecha_desde"
-                  required /></label
-              ><label
-                >Hasta (exclusivo)<input
-                  type="date"
-                  name="block_to"
-                  [(ngModel)]="block.fecha_hasta"
-                  required /></label
-              ><label
                 >Motivo<textarea
                   name="block_reason"
                   [(ngModel)]="block.motivo"
@@ -981,6 +979,21 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
   }
   get checkoutMinimum() {
     return this.data['hora_checkin'] >= '12:00' ? '00:00' : this.data['hora_checkin'];
+  }
+  openTimePicker(event: MouseEvent) {
+    if (event.target !== event.currentTarget) return;
+    const input = (event.currentTarget as HTMLLabelElement).querySelector<HTMLInputElement>('input[type="time"]');
+    if (!input) return;
+    const picker = input as HTMLInputElement & { showPicker?: () => void };
+    if (picker.showPicker) {
+      try {
+        picker.showPicker();
+        return;
+      } catch {
+        // El navegador puede bloquear showPicker; el input conserva su foco nativo.
+      }
+    }
+    input.focus();
   }
   async ngOnInit() {
     if (this.id) {
