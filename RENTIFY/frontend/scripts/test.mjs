@@ -2,15 +2,99 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import vm from 'node:vm';
 
 const require = createRequire(import.meta.url);
 const calendar = require('../out-tsc/app/app/calendar-domain.js');
 const { synchronizeAuthSession } = require('../out-tsc/app/app/auth-session.js');
+const ts = require('typescript');
+
+function reservationHarness(initialPayment = null) {
+  const tokens = { Api: class Api {}, Auth: class Auth {}, ActivatedRoute: class ActivatedRoute {}, Router: class Router {} };
+  let payment = initialPayment;
+  const calls = [];
+  let state = 'TEMPORAL';
+  let syncResponse = async () => ({ found: true });
+  const route = { snapshot: { paramMap: { get: () => '42' }, queryParamMap: { get: () => payment } } };
+  const router = { navigate: async (_commands, options) => { assert.equal(options.queryParams.pago, null); payment = null; return true; } };
+  const api = { request: async (path, method) => {
+    calls.push([path, method]);
+    if (method === 'POST') return syncResponse();
+    return { estado: state, fecha_vencimiento_temporal: '2099-01-01T00:00:00Z' };
+  } };
+  const services = new Map([[tokens.Api, api], [tokens.Auth, { user: () => ({ role: 'CLIENTE' }) }], [tokens.ActivatedRoute, route], [tokens.Router, router]]);
+  const templates = new Map();
+  const mocks = {
+    '@angular/core': { Component: (metadata) => (target) => { templates.set(target.name, metadata.template); }, inject: (token) => services.get(token) },
+    '@angular/forms': { FormsModule: class FormsModule {} },
+    '@angular/router': { ...tokens, RouterLink: class RouterLink {} },
+    './core': { ...tokens, message: (error) => error.message, money: () => '', dateLabel: () => '' },
+    './shared': { StatusComponent: class StatusComponent {} },
+  };
+  const source = readFileSync(new URL('../src/app/account.ts', import.meta.url), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, useDefineForClassFields: false } }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports, require: (name) => { if (!mocks[name]) throw new Error(`Import inesperado: ${name}`); return mocks[name]; }, setInterval: () => 1, clearInterval: () => {}, URL });
+  const component = new exports.ReservationDetailComponent();
+  return { component, calls, template: templates.get('ReservationDetailComponent'), setState: (value) => { state = value; }, setSync: (fn) => { syncResponse = fn; }, getPayment: () => payment };
+}
 
 const periods = [
   { fecha_desde: '2026-10-10', fecha_hasta: '2026-10-13', tipo: 'RESERVADA' },
   { fecha_desde: '2026-10-18', fecha_hasta: '2026-10-20', tipo: 'BLOQUEADA' },
 ];
+test('botón de pago bloquea duplicados y muestra la reserva recargada', async () => {
+  const h = reservationHarness();
+  assert.match(h.template, /\(click\)="admin \? load\(\) : syncPayment\(\)" \[disabled\]="busy"/);
+  assert.match(h.template, /\{\{ r\.estado \}\}/);
+  await h.component.ngOnInit();
+  let resolveSync;
+  h.setSync(() => new Promise((resolve) => { resolveSync = resolve; }));
+  const first = h.component.syncPayment();
+  assert.equal(h.component.busy, true);
+  await h.component.syncPayment();
+  assert.equal(h.calls.filter(([path]) => path.endsWith('/payment/sync')).length, 1);
+  assert.equal(h.component.r.estado, 'TEMPORAL');
+  h.setState('CONFIRMADA');
+  resolveSync({ found: true });
+  await first;
+  assert.equal(h.component.busy, false);
+  assert.equal(h.component.r.estado, 'CONFIRMADA');
+  assert.equal(h.calls.filter(([path]) => path === '/reservations/42').length, 2);
+  assert.deepEqual(h.calls.find(([path]) => path.endsWith('/payment/sync')), ['/reservations/42/payment/sync', 'POST']);
+});
+test('un error de sincronización mantiene la reserva y habilita el botón', async () => {
+  const h = reservationHarness();
+  await h.component.ngOnInit();
+  h.setSync(async () => { throw new Error('Error de prueba'); });
+  await h.component.syncPayment();
+  assert.equal(h.component.error, 'Error de prueba');
+  assert.equal(h.component.r.estado, 'TEMPORAL');
+  assert.equal(h.component.busy, false);
+  assert.equal(h.calls.filter(([path]) => path.endsWith('/payment/sync')).length, 1);
+});
+test('retorno success sincroniza una vez, limpia el parámetro y recarga sin bucle', async () => {
+  const h = reservationHarness('success');
+  h.setSync(async () => { assert.equal(h.component.r.estado, 'TEMPORAL'); return { found: true }; });
+  await h.component.ngOnInit();
+  assert.equal(h.getPayment(), null);
+  assert.equal(h.component.r.estado, 'TEMPORAL');
+  assert.equal(h.calls.filter(([path]) => path.endsWith('/payment/sync')).length, 1);
+  assert.equal(h.calls.filter(([path]) => path === '/reservations/42').length, 2);
+  h.component.tick();
+  await h.component.load();
+  await h.component.ngOnInit();
+  assert.equal(h.calls.filter(([path]) => path.endsWith('/payment/sync')).length, 1);
+});
+for (const parameter of [null, 'pending', 'failure']) {
+  test(`navegación ${parameter ?? 'normal'} no sincroniza automáticamente`, async () => {
+    const h = reservationHarness(parameter);
+    await h.component.ngOnInit();
+    assert.equal(h.calls.filter(([path]) => path.endsWith('/payment/sync')).length, 0);
+    assert.equal(h.calls.filter(([path]) => path === '/reservations/42').length, 1);
+    assert.equal(h.component.r.estado, 'TEMPORAL');
+  });
+}
 test('el calendario deshabilita pasado, reservas, bloqueos y permite límites [desde,hasta)', () => {
   assert.equal(calendar.isStartSelectable('2026-09-29', '2026-09-30', 3, periods), false);
   assert.equal(calendar.isStartSelectable('2026-10-10', '2026-09-30', 3, periods), false);

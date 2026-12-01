@@ -31,6 +31,12 @@ export class ReservationsController {
   ) {
     return this.payments.checkout(id, u);
   }
+  @Post(':id/payment/sync') @Roles(Rol.CLIENTE) syncPayment(
+    @CurrentUser() u: Actor,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.payments.sync(id, u);
+  }
   @Post(':id/cancel') @Roles(Rol.CLIENTE) cancel(
     @CurrentUser() u: Actor,
     @Param('id', ParseIntPipe) id: number,

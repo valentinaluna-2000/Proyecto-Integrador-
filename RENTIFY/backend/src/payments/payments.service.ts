@@ -2,7 +2,7 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import Decimal from 'decimal.js';
 import { Actor, ReservaEstado, PagoEstado } from '../common/domain';
-import { PaymentGateway, ILogicaPagos, IConfirmacionPago } from '../common/ports';
+import { PaymentGateway, ExternalPayment, ILogicaPagos, IConfirmacionPago } from '../common/ports';
 import { Pago, Reserva } from '../persistence/entities';
 import { accessibleReservation } from '../reservations/reservations.service';
 import { lockProperty, expireProperty } from '../availability/availability.service';
@@ -21,6 +21,24 @@ export class PaymentsService implements ILogicaPagos, IConfirmacionPago {
   async webhook(id: string, signature: string, requestId: string) {
     this.gateway.verifySignature(id, signature, requestId);
     const external = await this.gateway.payment(id);
+    return this.processPayment(external, id);
+  }
+  async sync(id: number, actor: Actor) {
+    const { r } = await accessibleReservation(this.db.manager, id, actor);
+    const payments = await this.gateway.searchPayments(id);
+    const compatible = payments.filter((payment) => {
+      try {
+        return payment.live_mode === false && payment.currency_id === 'ARS' &&
+          payment.external_reference === String(id) && /^\d+$/.test(String(payment.id)) &&
+          new Decimal(payment.transaction_amount).eq(r.importe_sena);
+      } catch { return false; }
+    });
+    const external = compatible.find((payment) => payment.status === 'approved') ?? compatible[0];
+    if (!external) return { found: false };
+    await this.processPayment(external, String(external.id));
+    return { found: true };
+  }
+  private async processPayment(external: ExternalPayment, id: string) {
     if (
       external.live_mode !== false ||
       external.currency_id !== 'ARS' ||

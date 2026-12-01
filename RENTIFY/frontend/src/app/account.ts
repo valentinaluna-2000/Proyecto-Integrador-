@@ -1,6 +1,6 @@
 import { Component, inject, OnInit, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink, ActivatedRoute } from '@angular/router';
+import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { Api, Auth, Page, message, money, dateLabel } from './core';
 import { StatusComponent } from './shared';
 type ReservationSummary = {
@@ -158,7 +158,7 @@ export class ReservationsComponent implements OnInit {
         @if (r.estado === 'CONFIRMADA') {
           <div class="notice success">{{ admin ? 'El pago fue aprobado. La reserva está confirmada.' : 'El pago fue aprobado. Tu reserva está confirmada.' }}</div>
         }
-        <button class="text-button" (click)="load()" [disabled]="busy">
+        <button class="text-button" (click)="admin ? load() : syncPayment()" [disabled]="busy">
           Actualizar estado del pago
         </button>
         <h3>Pagos</h3>
@@ -216,6 +216,7 @@ export class ReservationDetailComponent implements OnInit, OnDestroy {
   api = inject(Api);
   auth = inject(Auth);
   route = inject(ActivatedRoute);
+  router = inject(Router);
   id = Number(this.route.snapshot.paramMap.get('id'));
   admin = this.auth.user()?.role === 'ADMINISTRADOR';
   r: any;
@@ -234,6 +235,10 @@ export class ReservationDetailComponent implements OnInit, OnDestroy {
   }
   async ngOnInit() {
     await this.load();
+    if (!this.admin && this.route.snapshot.queryParamMap.get('pago') === 'success') {
+      await this.router.navigate([], { relativeTo: this.route, queryParams: { pago: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      await this.syncPayment();
+    }
     this.timer = setInterval(() => this.tick(), 1000);
   }
   ngOnDestroy() {
@@ -253,6 +258,21 @@ export class ReservationDetailComponent implements OnInit, OnDestroy {
       this.error = message(e);
     } finally {
       this.loading = false;
+    }
+  }
+  async syncPayment() {
+    if (this.busy) return;
+    this.busy = true;
+    this.error = '';
+    this.success = '';
+    try {
+      const result = await this.api.request(`/reservations/${this.id}/payment/sync`, 'POST');
+      await this.load();
+      if (!this.error) this.success = result.found ? 'Estado del pago actualizado.' : 'Todavía no se encontró un pago.';
+    } catch (e) {
+      this.error = message(e);
+    } finally {
+      this.busy = false;
     }
   }
   async pay() {
