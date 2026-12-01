@@ -333,25 +333,17 @@ export class CatalogComponent implements OnInit {
             <h2>Por acá vas a estar</h2>
             <p>{{ p.direccion }}</p>
 
-            @if (mapUrl) {
-              <!-- Marco visual del mapa; el iframe conserva su configuración. -->
-              <div class="property-map-frame">
-                <iframe
-                  title="Ubicación de la propiedad en Google Maps"
-                  [src]="mapUrl"
-                  width="100%"
-                  height="310"
-                  loading="lazy"
-                  referrerpolicy="no-referrer-when-downgrade"
-                  (error)="mapUrl = null"
-                ></iframe>
-              </div>
-
             @if (mapStatus !== 'unavailable') {
-              <!-- Marco visual del mapa -->
               <div class="property-map-frame">
-              <div #mapContainer class="property-map" role="region" aria-label="Ubicación de la propiedad en Google Maps"></div>
+                <div
+                  #mapContainer
+                  class="property-map"
+                  role="region"
+                  aria-label="Ubicación de la propiedad en Google Maps"
+                ></div>
               </div>
+            } @else {
+              <p class="notice">El mapa no está disponible por el momento.</p>
             }
           </section>
           <section class="detail-section weather-section">
