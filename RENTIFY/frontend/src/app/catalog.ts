@@ -297,7 +297,7 @@ export class CatalogComponent implements OnInit {
     @if (property; as p) {
       <div class="detail-heading">
         <div>
-          <span class="eyebrow">{{ p.tipo.toUpperCase() }} · {{ p.capacidad }} HUÉSPEDES</span>
+          <span class="eyebrow">{{ propertyTypeLabel(p.tipo) }} · {{ p.capacidad }} HUÉSPEDES</span>
           <h1>{{ p.nombre }}</h1>
           <p class="muted">⌖ {{ p.direccion }}</p>
         </div>
@@ -342,7 +342,9 @@ export class CatalogComponent implements OnInit {
                 ></div>
               </div>
             } @else {
-              <p class="notice">El mapa no está disponible por el momento.</p>
+              <p class="notice">
+                El mapa no está disponible. Podés consultar la dirección indicada arriba.
+              </p>
             }
           </section>
           <section class="detail-section weather-section">
@@ -505,6 +507,9 @@ export class DetailComponent implements OnInit, OnDestroy {
   private removeMapFailureListener?: () => void;
   private routeSubscription?: { unsubscribe(): void };
   private propertyVersion = 0;
+  propertyTypeLabel(type: string) {
+    return type ? type.charAt(0).toUpperCase() + type.slice(1).toLowerCase() : '';
+  }
   money = money;
   get nights() {
     return this.from && this.to
