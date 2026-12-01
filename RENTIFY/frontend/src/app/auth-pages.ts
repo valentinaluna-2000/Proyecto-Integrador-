@@ -3,9 +3,10 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api, Auth, message } from './core';
 import { StatusComponent } from './shared';
+import { PasswordVisibilityDirective } from './password-visibility.directive';
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, StatusComponent],
+  imports: [FormsModule, RouterLink, StatusComponent, PasswordVisibilityDirective],
   template: `@if (mode === 'login' || mode === 'registro') {
     <div class="auth-page">
       <div class="auth-card" [class.is-register]="mode === 'registro'">
@@ -28,8 +29,8 @@ import { StatusComponent } from './shared';
                 <label>Fecha de nacimiento<input name="fecha_nacimiento" [(ngModel)]="data.fecha_nacimiento" type="date" required autocomplete="bday" /></label>
                 <label>Correo electrónico<input name="email" type="email" [(ngModel)]="data.email" autocomplete="email" required placeholder="vos@ejemplo.com" /></label>
                 <div class="form-grid">
-                  <label>Contraseña<input name="password" type="password" [(ngModel)]="data.password" autocomplete="new-password" minlength="8" maxlength="72" required /></label>
-                  <label>Repetir contraseña<input name="confirmar" type="password" [(ngModel)]="data.confirmar_password" autocomplete="new-password" required /></label>
+                  <label>Contraseña<input appPasswordVisibility [passwordVisibilityMode]="mode" name="password" type="password" [(ngModel)]="data.password" autocomplete="new-password" minlength="8" maxlength="72" required /></label>
+                  <label>Repetir contraseña<input appPasswordVisibility [passwordVisibilityMode]="mode" name="confirmar" type="password" [(ngModel)]="data.confirmar_password" autocomplete="new-password" required /></label>
                 </div>
                 <p class="small muted auth-hint">Al menos 8 caracteres, una letra y un número.</p>
                 <button class="full auth-submit" [disabled]="busy || transitioning || registrationForm.invalid">Crear mi cuenta</button>
@@ -45,7 +46,7 @@ import { StatusComponent } from './shared';
               <app-status [error]="error" [success]="success" [loading]="busy" />
               <form #loginForm="ngForm" (ngSubmit)="loginForm.valid && submit()">
                 <label>Correo electrónico<input name="email" type="email" [(ngModel)]="data.email" autocomplete="email" required placeholder="vos@ejemplo.com" /></label>
-                <label>Contraseña<input name="password" type="password" [(ngModel)]="data.password" autocomplete="current-password" minlength="8" maxlength="72" required /></label>
+                <label>Contraseña<input appPasswordVisibility [passwordVisibilityMode]="mode" name="password" type="password" [(ngModel)]="data.password" autocomplete="current-password" minlength="8" maxlength="72" required /></label>
                 <a class="auth-forgot" routerLink="/auth/recuperar">¿Olvidaste tu contraseña?</a>
                 <button class="full auth-submit" [disabled]="busy || transitioning || loginForm.invalid">Iniciar sesión</button>
               </form>
@@ -81,10 +82,10 @@ import { StatusComponent } from './shared';
                   <label>Correo electrónico<input name="email" type="email" [(ngModel)]="data.email" autocomplete="email" required placeholder="vos@ejemplo.com" /></label>
                 }
                 @if (passwordMode) {
-                  <label>{{ mode === 'cambiar' || mode === 'restablecer' ? 'Nueva contraseña' : 'Contraseña' }}<input name="password" type="password" [(ngModel)]="data.password" autocomplete="new-password" minlength="8" maxlength="72" required /></label>
+                  <label>{{ mode === 'cambiar' || mode === 'restablecer' ? 'Nueva contraseña' : 'Contraseña' }}<input appPasswordVisibility [passwordVisibilityMode]="mode" name="password" type="password" [(ngModel)]="data.password" autocomplete="new-password" minlength="8" maxlength="72" required /></label>
                 }
                 @if (passwordMode) {
-                  <label>Repetir contraseña<input name="confirmar" type="password" [(ngModel)]="data.confirmar_password" autocomplete="new-password" required /></label>
+                  <label>Repetir contraseña<input appPasswordVisibility [passwordVisibilityMode]="mode" name="confirmar" type="password" [(ngModel)]="data.confirmar_password" autocomplete="new-password" required /></label>
                   <p class="small muted">Al menos 8 caracteres, una letra y un número.</p>
                 }
                 <button class="full auth-submit" [disabled]="busy || utilityForm.invalid">{{ button }} ↗</button>
@@ -129,10 +130,10 @@ import { StatusComponent } from './shared';
                     <label>Correo electrónico<input name="email" type="email" [(ngModel)]="data.email" autocomplete="email" required placeholder="vos@ejemplo.com" /></label>
                   }
                   @if (passwordMode) {
-                    <label>{{ mode === 'cambiar' || mode === 'restablecer' ? 'Nueva contraseña' : 'Contraseña' }}<input name="password" type="password" [(ngModel)]="data.password" autocomplete="new-password" minlength="8" maxlength="72" required /></label>
+                    <label>{{ mode === 'cambiar' || mode === 'restablecer' ? 'Nueva contraseña' : 'Contraseña' }}<input appPasswordVisibility [passwordVisibilityMode]="mode" name="password" type="password" [(ngModel)]="data.password" autocomplete="new-password" minlength="8" maxlength="72" required /></label>
                   }
                   @if (passwordMode) {
-                    <label>Repetir contraseña<input name="confirmar" type="password" [(ngModel)]="data.confirmar_password" autocomplete="new-password" required /></label>
+                    <label>Repetir contraseña<input appPasswordVisibility [passwordVisibilityMode]="mode" name="confirmar" type="password" [(ngModel)]="data.confirmar_password" autocomplete="new-password" required /></label>
                     <p class="small muted">Al menos 8 caracteres, una letra y un número.</p>
                   }
                   <button class="full" [disabled]="busy || utilityForm.invalid">{{ button }} ↗</button>
