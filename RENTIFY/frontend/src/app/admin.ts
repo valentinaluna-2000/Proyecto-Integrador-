@@ -691,13 +691,13 @@ export class AdminPropertiesComponent implements OnInit {
         <form #propertyForm="ngForm" (ngSubmit)="propertyForm.valid && save()">
           <div class="form-grid">
             <label
-              >Nombre<textarea name="nombre" [(ngModel)]="data.nombre" required minlength="3" rows="1" class="expanding-textarea"></textarea></label
+              >Nombre<textarea name="nombre" [(ngModel)]="data.nombre" required minlength="1" maxlength="120" rows="1" class="expanding-textarea"></textarea></label
             ><label
               >Tipo<select name="tipo" [(ngModel)]="data.tipo">
-                <option>casa</option>
-                <option>departamento</option>
-                <option>cabaña</option>
-                <option>quinta</option>
+                <option value="casa">CASA</option>
+                <option value="departamento">DEPARTAMENTO</option>
+                <option value="cabaña">CABAÑA</option>
+                <option value="quinta">QUINTA</option>
               </select></label
             >
           </div>
@@ -706,12 +706,13 @@ export class AdminPropertiesComponent implements OnInit {
               name="descripcion"
               [(ngModel)]="data.descripcion"
               required
-              minlength="10"
+              minlength="1"
+              maxlength="5000"
               rows="1"
               class="expanding-textarea"
             ></textarea></label
           ><label
-            >Dirección<textarea name="direccion" [(ngModel)]="data.direccion" required minlength="5" rows="1" class="expanding-textarea"></textarea></label>
+            >Dirección<textarea name="direccion" [(ngModel)]="data.direccion" required minlength="1" maxlength="250" rows="1" class="expanding-textarea"></textarea></label>
           <div class="form-grid">
             <label
               >Latitud<input
@@ -828,34 +829,48 @@ export class AdminPropertiesComponent implements OnInit {
           ><button [disabled]="busy || propertyForm.invalid">Guardar propiedad</button>
         </form>
       </article>
-      @if (id) {
         <aside>
           <article class="surface">
             <h2>Imágenes</h2>
-            <p class="small muted">JPG o PNG · Máximo 5 MB por imagen</p>
-            <label class="upload"
-              >Agregar imagen<input
+            <p class="small muted">{{ id ? 'Agregá imágenes JPG o PNG de hasta 5 MB cada una.' : 'Seleccioná imágenes JPG o PNG de hasta 5 MB; se cargarán al guardar la propiedad.' }}</p>
+            <label class="upload property-image-picker">
+              <span class="property-image-picker__button">{{ id ? '＋ Agregar imágenes' : '＋ Elegir imágenes' }}</span>
+              <span class="property-image-picker__hint">Podés seleccionar varias</span>
+              <input
                 type="file"
                 accept="image/jpeg,image/png"
+                multiple
+                [attr.aria-label]="id ? 'Agregar imágenes a la propiedad' : 'Elegir imágenes para la propiedad'"
                 (change)="upload($event)"
                 [disabled]="busy"
-            /></label>
-            <div class="image-manager">
-              @for (img of images; track img.id) {
-                <div>
-                  <img [src]="img.url" alt="Imagen de la propiedad" /><label
-                    >Orden<input
-                      type="number"
-                      min="0"
-                      [ngModel]="img.orden"
-                      (ngModelChange)="orderImage(img.id, $event)" /></label
-                  ><button class="text-button" (click)="removeImage(img.id)" [disabled]="busy">
-                    Eliminar
-                  </button>
-                </div>
-              }
-            </div>
+              />
+            </label>
+            @if (id) {
+              <div class="image-manager">
+                @for (img of images; track img.id) {
+                  <div>
+                    <img [src]="img.url" alt="Imagen de la propiedad" /><label
+                      >Orden<input
+                        type="number"
+                        min="0"
+                        [ngModel]="img.orden"
+                        (ngModelChange)="orderImage(img.id, $event)" /></label
+                    ><button type="button" class="text-button" (click)="removeImage(img.id)" [disabled]="busy">
+                      Eliminar
+                    </button>
+                  </div>
+                }
+              </div>
+            }
+            @if (pendingImages.length) {
+              <ul class="pending-image-list">
+                @for (file of pendingImages; track $index) {
+                  <li><span>{{ file.name }}</span><button type="button" class="text-button" (click)="removePendingImage(file)" [disabled]="busy">Quitar</button></li>
+                }
+              </ul>
+            }
           </article>
+          @if (id) {
           <article class="surface">
             <h2>Períodos bloqueados</h2>
             <form #blockForm="ngForm" (ngSubmit)="blockForm.valid && saveBlock()">
@@ -897,15 +912,15 @@ export class AdminPropertiesComponent implements OnInit {
               <div class="blocked-row">
                 <b>{{ b.fecha_desde }} → {{ b.fecha_hasta }}</b>
                 <p>{{ b.motivo }}</p>
-                <button class="text-button" (click)="editBlock(b)">Editar</button
-                ><button class="text-button" (click)="removeBlock(b.id)" [disabled]="busy">
+                <button type="button" class="text-button" (click)="editBlock(b)">Editar</button
+                ><button type="button" class="text-button" (click)="removeBlock(b.id)" [disabled]="busy">
                   Eliminar
                 </button>
               </div>
             }
           </article>
+          }
         </aside>
-      }
     </div>
   </div>`,
 })
@@ -937,9 +952,11 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
     estado: 'ACTIVA',
   };
   images: any[] = [];
+  pendingImages: File[] = [];
   blocks: any[] = [];
   block = { fecha_desde: '', fecha_hasta: '', motivo: '' };
   blockId = 0;
+  createdDuringThisSession = false;
   loading = false;
   busy = false;
   error = '';
@@ -989,7 +1006,8 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
     return this.data['hora_checkin'] >= '12:00' ? '00:00' : this.data['hora_checkin'];
   }
   openTimePicker(event: MouseEvent) {
-    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    event.stopPropagation();
     const input = (event.currentTarget as HTMLLabelElement).querySelector<HTMLInputElement>('input[type="time"]');
     if (!input) return;
     const picker = input as HTMLInputElement & { showPicker?: () => void };
@@ -998,7 +1016,7 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
         picker.showPicker();
         return;
       } catch {
-        // El navegador puede bloquear showPicker; el input conserva su foco nativo.
+        // Keep the native control focused when the browser blocks the picker.
       }
     }
     input.focus();
@@ -1040,6 +1058,7 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
   save() {
     return this.action(async () => {
       if (!this.numericLocation) throw new Error('Ingresá una ubicación válida.');
+      const isNew = !this.id;
       const body = {
         ...this.data,
         precio_noche: String(this.data['precio_noche']),
@@ -1050,24 +1069,58 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
         this.id ? 'PATCH' : 'POST',
         body,
       );
-      this.success = 'Propiedad guardada.';
-      if (!this.id) {
+      if (isNew) {
         this.id = p.id;
-        await this.router.navigate(['/admin/propiedades', p.id]);
+        this.createdDuringThisSession = true;
       }
+      await this.uploadPendingImages();
       await this.reload();
+      this.success = 'Propiedad guardada.';
+      if (this.createdDuringThisSession) {
+        await this.router.navigate(['/admin/propiedades', this.id]);
+        this.createdDuringThisSession = false;
+      }
     });
   }
   upload(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0];
-    if (!file) return;
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    if (!files.length) return;
     return this.action(async () => {
-      const form = new FormData();
-      form.append('file', file);
-      await this.api.request(`/admin/properties/${this.id}/images`, 'POST', form);
+      for (const file of files) this.validateImage(file);
+      if (!this.id) {
+        this.pendingImages = [...this.pendingImages, ...files];
+        this.success = `${files.length} imagen${files.length === 1 ? '' : 'es'} lista${files.length === 1 ? '' : 's'} para cargar al guardar.`;
+        return;
+      }
+      for (const file of files) await this.uploadImage(file);
       await this.reload();
-      this.success = 'Imagen agregada.';
+      this.success = `${files.length} imagen${files.length === 1 ? '' : 'es'} agregada${files.length === 1 ? '' : 's'}.`;
     });
+  }
+  private validateImage(file: File) {
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
+      throw new Error('Cada archivo debe ser una imagen JPG o PNG.');
+    }
+    if (!file.size || file.size > 5 * 1024 * 1024) {
+      throw new Error('Cada imagen debe pesar más de 0 y hasta 5 MB.');
+    }
+  }
+  private async uploadImage(file: File) {
+    const form = new FormData();
+    form.append('file', file);
+    await this.api.request(`/admin/properties/${this.id}/images`, 'POST', form);
+  }
+  private async uploadPendingImages() {
+    while (this.pendingImages.length) {
+      const file = this.pendingImages[0];
+      await this.uploadImage(file);
+      this.pendingImages = this.pendingImages.slice(1);
+    }
+  }
+  removePendingImage(file: File) {
+    this.pendingImages = this.pendingImages.filter((pending) => pending !== file);
   }
   removeImage(id: number) {
     return this.action(async () => {
