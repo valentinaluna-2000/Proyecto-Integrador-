@@ -594,6 +594,8 @@ header nav a.active {
   font-size: 11px;
   text-transform: capitalize;
 }
+.property-card .property-image .pill,
+.property-detail-page .detail-heading .eyebrow { text-transform: uppercase; }
 .property-content {
   padding: 24px;
 }
@@ -2892,6 +2894,7 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
   border: 0;
   vertical-align: top;
 }
+.property-detail-page .property-map-frame .property-map { width: 100%; height: 100%; }
 .property-detail-page .amenities span { border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); }
 .property-detail-page .booking-card { top: 18px; align-self: start; border-color: color-mix(in srgb, var(--rentify-primary) 15%, var(--line)); }
 .property-detail-page .booking-card > .price { display: block; font-size: 28px; }

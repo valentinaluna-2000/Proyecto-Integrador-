@@ -332,15 +332,14 @@ export class CatalogComponent implements OnInit {
           <section class="detail-section map-section">
             <h2>Por acá vas a estar</h2>
             <p>{{ p.direccion }}</p>
-            @if (mapUrl) {
+            @if (mapStatus !== 'unavailable') {
               <div class="property-map-frame">
-                <iframe
-                  title="Ubicación de la propiedad en Google Maps"
-                  [src]="mapUrl"
-                  loading="lazy"
-                  referrerpolicy="no-referrer-when-downgrade"
-                  (error)="mapUrl = null"
-                ></iframe>
+                <div
+                  #mapContainer
+                  class="property-map"
+                  role="region"
+                  aria-label="Ubicación de la propiedad en Google Maps"
+                ></div>
               </div>
             } @else {
               <p class="notice">El mapa no está disponible por el momento.</p>

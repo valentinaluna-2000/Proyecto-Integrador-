@@ -864,52 +864,6 @@ export class AdminPropertiesComponent implements OnInit {
             }
           </article>
           @if (id) {
-            <article class="surface">
-              <h2>Períodos bloqueados</h2>
-              <form #blockForm="ngForm" (ngSubmit)="blockForm.valid && saveBlock()">
-                <label
-                  >Desde<input
-                    type="date"
-                    name="block_from"
-                    [(ngModel)]="block.fecha_desde"
-                    required /></label
-                ><label
-                  >Hasta (exclusivo)<input
-                    type="date"
-                    name="block_to"
-                    [(ngModel)]="block.fecha_hasta"
-                    required /></label
-                ><label
-                  >Motivo<textarea
-                    name="block_reason"
-                    [(ngModel)]="block.motivo"
-                    required
-                    minlength="3"
-                    maxlength="300"
-                    rows="1"
-                    class="expanding-textarea"
-                  ></textarea></label
-                ><button [disabled]="busy || blockForm.invalid">
-                  {{ blockId ? 'Actualizar período' : 'Bloquear fechas' }}
-                </button>
-                @if (blockId) {
-                  <button type="button" class="text-button" (click)="resetBlock()">
-                    Cancelar edición
-                  </button>
-                }
-              </form>
-              @for (b of blocks; track b.id) {
-                <div class="blocked-row">
-                  <b>{{ b.fecha_desde }} → {{ b.fecha_hasta }}</b>
-                  <p>{{ b.motivo }}</p>
-                  <button type="button" class="text-button" (click)="editBlock(b)">Editar</button
-                  ><button type="button" class="text-button" (click)="removeBlock(b.id)" [disabled]="busy">
-                    Eliminar
-                  </button>
-                </div>
-              }
-            </div>
-          </article>
           <article class="surface">
             <h2>Períodos bloqueados</h2>
             <form #blockForm="ngForm" (ngSubmit)="blockForm.valid && saveBlock()">
@@ -951,13 +905,14 @@ export class AdminPropertiesComponent implements OnInit {
               <div class="blocked-row">
                 <b>{{ b.fecha_desde }} → {{ b.fecha_hasta }}</b>
                 <p>{{ b.motivo }}</p>
-                <button class="text-button" (click)="editBlock(b)">Editar</button
-                ><button class="text-button" (click)="removeBlock(b.id)" [disabled]="busy">
+                <button type="button" class="text-button" (click)="editBlock(b)">Editar</button
+                ><button type="button" class="text-button" (click)="removeBlock(b.id)" [disabled]="busy">
                   Eliminar
                 </button>
               </div>
             }
           </article>
+          }
         </aside>
     </div>
   </div>`,
