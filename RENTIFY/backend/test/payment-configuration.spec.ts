@@ -55,9 +55,9 @@ describe('Configuración segura de Mercado Pago', () => {
     const fetch = jest
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(new Response(JSON.stringify({ tags: ['test_user'] })))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ id: '123', live_mode: false })));
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: '123', live_mode: true })));
     await expect(new MercadoPagoPaymentGateway().payment('123')).resolves.toMatchObject({
-      live_mode: false,
+      live_mode: true,
     });
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
       'https://api.mercadopago.com/users/me',

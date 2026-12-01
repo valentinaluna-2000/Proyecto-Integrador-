@@ -35,7 +35,7 @@ export class PaymentsService implements ILogicaPagos, IConfirmacionPago {
     const payments = await this.gateway.searchPayments(id);
     const compatible = payments.filter((payment) => {
       try {
-        return payment.live_mode === false && payment.currency_id === 'ARS' &&
+        return payment.currency_id === 'ARS' &&
           payment.external_reference === String(id) && /^\d+$/.test(String(payment.id)) &&
           new Decimal(payment.transaction_amount).eq(r.importe_sena);
       } catch { return false; }
@@ -47,13 +47,12 @@ export class PaymentsService implements ILogicaPagos, IConfirmacionPago {
   }
   private async processPayment(external: ExternalPayment, id: string) {
     if (
-      external.live_mode !== false ||
       external.currency_id !== 'ARS' ||
       String(external.id) !== id ||
       !/^\d+$/.test(external.external_reference)
     )
       throw new BadRequestException(
-        'El pago no corresponde al entorno TEST o a una reserva válida.',
+        'El pago no corresponde a una reserva válida o moneda admitida.',
       );
     const reserva = await this.db
       .getRepository(Reserva)
