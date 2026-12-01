@@ -2900,6 +2900,15 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
 .property-detail-page .booking-card { top: 18px; align-self: start; border-color: color-mix(in srgb, var(--rentify-primary) 15%, var(--line)); }
 .property-detail-page .booking-card > .price { display: block; font-size: 28px; }
 .property-detail-page .booking-card .full { min-height: 50px; }
+.property-detail-page .registration-prompt {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--error) 22%, var(--error-surface));
+  border-radius: var(--radius-sm);
+  background: var(--error-surface);
+  color: var(--error);
+  line-height: 1.5;
+}
+.property-detail-page .registration-prompt a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .property-detail-page .available,
 .property-detail-page .unavailable { padding: 10px 12px; border-radius: var(--radius-sm); }
 .property-detail-page .available { background: var(--color-success-surface); }
