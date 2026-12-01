@@ -9,6 +9,129 @@ const calendar = require('../out-tsc/app/app/calendar-domain.js');
 const { synchronizeAuthSession } = require('../out-tsc/app/app/auth-session.js');
 const ts = require('typescript');
 
+function mapsHarness() {
+  const scripts = [], maps = [], markers = [];
+  const window = {};
+  class Map { constructor(element, options) { maps.push({ element, options }); } }
+  class AdvancedMarkerElement { constructor(options) { this.map = options.map; markers.push({ marker: this, options }); } }
+  window.google = { maps: { importLibrary: async (name) => name === 'maps' ? { Map } : { AdvancedMarkerElement } } };
+  const document = { createElement: () => ({ remove() { this.removed = true; } }), head: { appendChild: (script) => scripts.push(script) } };
+  const source = readFileSync(new URL('../src/app/google-maps.ts', import.meta.url), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports, window, document, setTimeout: () => 1, clearTimeout: () => {}, URL, encodeURIComponent });
+  return { exports, scripts, maps, markers, window };
+}
+
+test('Maps valida coordenadas finitas y rangos', () => {
+  const { coordinates } = mapsHarness().exports;
+  for (const [lat, lng] of [[null, '1'], ['', '1'], [' ', '1'], ['NaN', '1'], ['91', '1'], ['1', '-181']]) assert.equal(coordinates(lat, lng), null);
+  const result = coordinates('-31.42', '-64.18');
+  assert.equal(result.lat, -31.42); assert.equal(result.lng, -64.18);
+});
+test('Maps carga un script compartido y crea un mapa con un marcador por vista', async () => {
+  const h = mapsHarness();
+  const first = h.exports.createPropertyMap({}, { lat: -31.42, lng: -64.18 }, 'demo-test');
+  const second = h.exports.createPropertyMap({}, { lat: -34.6, lng: -58.4 }, 'demo-test');
+  assert.equal(h.scripts.length, 1);
+  assert.match(h.scripts[0].src, /maps\.googleapis\.com\/maps\/api\/js/);
+  h.window.rentifyMapsReady();
+  const [firstMarker] = await Promise.all([first, second]);
+  assert.equal(h.maps.length, 2); assert.equal(h.markers.length, 2);
+  assert.equal(h.maps[0].options.center.lat, -31.42);
+  assert.equal(h.maps[0].options.center.lng, -64.18);
+  assert.equal(h.maps[0].options.mapId, 'DEMO_MAP_ID');
+  assert.equal(h.maps[0].options.zoom, 14);
+  assert.equal(h.markers[0].options.position.lat, -31.42);
+  firstMarker.map = null;
+  assert.equal(h.markers[0].marker.map, null);
+});
+test('Maps rechaza claves ausentes y fallo de carga sin duplicar scripts', async () => {
+  const h = mapsHarness();
+  await assert.rejects(h.exports.loadGoogleMaps(''));
+  await assert.rejects(h.exports.loadGoogleMaps('YOUR_GOOGLE_MAPS_DEMO_KEY'));
+  assert.equal(h.scripts.length, 0);
+  const pending = h.exports.loadGoogleMaps('demo-test');
+  h.scripts[0].onerror();
+  await assert.rejects(pending);
+  assert.equal(h.scripts[0].removed, true);
+});
+test('Maps notifica fallos de autenticación y permite desuscribirse', async () => {
+  const h = mapsHarness(); let failures = 0;
+  const unsubscribe = h.exports.onMapFailure(() => failures++);
+  const pending = h.exports.loadGoogleMaps('demo-test');
+  h.window.gm_authFailure();
+  assert.equal(failures, 1);
+  unsubscribe(); h.window.gm_authFailure();
+  assert.equal(failures, 1);
+  h.window.rentifyMapsReady(); await pending;
+});
+
+function mapDetailHarness(createMap = async () => ({ map: {} })) {
+  const tokens = { Api: class Api {}, Auth: class Auth {}, ActivatedRoute: class ActivatedRoute {}, Router: class Router {} };
+  const auth = { mapsJavascriptKey: 'demo-test' };
+  let routeCallback, unsubscribed = false;
+  const route = { snapshot: { queryParamMap: { get: () => null } }, paramMap: { subscribe: (callback) => { routeCallback = callback; return { unsubscribe: () => { unsubscribed = true; } }; } } };
+  const api = { request: async (path) => ({ id: Number(path.split('/').at(-1)), latitud: '-31', longitud: '-64' }) };
+  const services = new Map([[tokens.Api, api], [tokens.Auth, auth], [tokens.ActivatedRoute, route], [tokens.Router, {}]]);
+  const templates = new Map();
+  const geo = mapsHarness().exports;
+  const mocks = {
+    '@angular/core': { Component: (metadata) => (target) => { templates.set(target.name, metadata.template); }, ViewChild: () => () => {}, inject: (token) => services.get(token) },
+    '@angular/forms': { FormsModule: class FormsModule {} },
+    '@angular/router': { ...tokens, RouterLink: class RouterLink {} },
+    'decimal.js': require('decimal.js'),
+    './core': { ...tokens, message: (error) => error.message, money: () => '' },
+    './shared': { PropertyCardComponent: class {}, StatusComponent: class {} },
+    './calendar': { AvailabilityCalendarComponent: class {} },
+    './google-maps': { coordinates: geo.coordinates, createPropertyMap: createMap, onMapFailure: () => () => {} },
+  };
+  const source = readFileSync(new URL('../src/app/catalog.ts', import.meta.url), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, esModuleInterop: true, useDefineForClassFields: false } }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports, require: (name) => { if (!mocks[name]) throw new Error(`Import inesperado: ${name}`); return mocks[name]; }, URLSearchParams, Date });
+  return { component: new exports.DetailComponent(), auth, template: templates.get('DetailComponent'), navigate: (id) => routeCallback({ get: () => id }), isUnsubscribed: () => unsubscribed };
+}
+test('detalle usa fallback si faltan key o coordenadas y ante fallo de Maps', async () => {
+  const h = mapDetailHarness(async () => { throw new Error('error'); });
+  assert.match(h.template, /mapStatus !== 'unavailable'/);
+  assert.match(h.template, /El mapa no está disponible/);
+  h.component.property = { latitud: '', longitud: '-64' };
+  await h.component.initializeMap({}); assert.equal(h.component.mapStatus, 'unavailable');
+  h.component.property = { latitud: '-31', longitud: '-64' }; h.auth.mapsJavascriptKey = '';
+  await h.component.initializeMap({}); assert.equal(h.component.mapStatus, 'unavailable');
+  h.auth.mapsJavascriptKey = 'demo-test';
+  await h.component.initializeMap({}); assert.equal(h.component.mapStatus, 'unavailable');
+});
+test('detalle desprende marcador anterior y descarta inicializaciones tras destruirse', async () => {
+  const markers = []; let pendingResolve;
+  const h = mapDetailHarness(async () => {
+    const marker = { map: {} }; markers.push(marker);
+    if (markers.length === 2) await new Promise((resolve) => { pendingResolve = resolve; });
+    return marker;
+  });
+  h.component.property = { latitud: '-31', longitud: '-64' };
+  await h.component.initializeMap({}); assert.equal(h.component.mapStatus, 'ready');
+  const pending = h.component.initializeMap({});
+  assert.equal(markers[0].map, null);
+  h.component.ngOnDestroy(); pendingResolve(); await pending;
+  assert.equal(markers[1].map, null);
+});
+test('cambiar de propiedad recarga el detalle y desprende el marcador anterior', async () => {
+  const markers = [];
+  const h = mapDetailHarness(async () => { const marker = { map: {} }; markers.push(marker); return marker; });
+  h.component.ngOnInit(); h.navigate('1');
+  await new Promise((resolve) => setImmediate(resolve));
+  await h.component.initializeMap({});
+  h.navigate('2');
+  assert.equal(markers[0].map, null);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(h.component.property.id, 2);
+  await h.component.initializeMap({});
+  assert.equal(markers.length, 2);
+  h.component.ngOnDestroy(); assert.equal(markers[1].map, null); assert.equal(h.isUnsubscribed(), true);
+});
+
 function reservationHarness(initialPayment = null, initialPaymentId = null) {
   const tokens = { Api: class Api {}, Auth: class Auth {}, ActivatedRoute: class ActivatedRoute {}, Router: class Router {} };
   let payment = initialPayment;

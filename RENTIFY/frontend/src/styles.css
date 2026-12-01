@@ -2576,6 +2576,7 @@ footer strong {
 .property-detail-page .detail-layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 390px); gap: clamp(28px, 5vw, 64px); }
 .property-detail-page .detail-section { padding-bottom: 34px; }
 .property-detail-page .detail-section h2 { margin-top: 0; }
+.property-detail-page .property-map { width: 100%; height: 310px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .property-detail-page .amenities span { border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); }
 .property-detail-page .booking-card { top: 18px; border-color: color-mix(in srgb, var(--rentify-primary) 15%, var(--line)); }
 .property-detail-page .booking-card > .price { display: block; font-size: 28px; }
