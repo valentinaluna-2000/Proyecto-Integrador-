@@ -2494,12 +2494,13 @@ footer strong {
   display: grid;
   gap: 5px;
   color: white;
+  transition: opacity var(--motion-standard) var(--motion-ease-out);
 }
 .guest-home-caption small { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; }
 .guest-home-caption strong { font-size: clamp(20px, 2.4vw, 28px); }
 .guest-home-caption > span { font-size: 13px; color: rgb(255 255 255 / 86%); }
 .guest-home-visual.is-transitioning img,
-.guest-home-visual.is-transitioning .guest-home-caption { opacity: 0.18; }
+.guest-home-visual.is-transitioning .guest-home-caption { opacity: 0; }
 .guest-home-visual:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 3px;

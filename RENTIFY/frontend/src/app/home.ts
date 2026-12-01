@@ -21,13 +21,13 @@ import { SimpleDatePickerComponent } from './simple-date-picker';
           @if (cover.imagenes[0]?.url) {
             <img [src]="cover.imagenes[0].url" [alt]="cover.nombre" (error)="hideUnavailableImage($event)" />
           }
-          <span class="guest-home-caption"><small>ALOJAMIENTO {{ activeIndex + 1 }} DE {{ properties.length }}</small><strong>{{ cover.nombre }}</strong><span>{{ cover.direccion }}</span></span>
+          <span class="guest-home-caption"><small>ALOJAMIENTO {{ activeIndex + 1 }} DE {{ featured.length }}</small><strong>{{ cover.nombre }}</strong><span>{{ cover.direccion }}</span></span>
         </a>
-        @if (properties.length > 1) {
+        @if (featured.length > 1) {
           <nav class="guest-home-carousel-controls" aria-label="Navegación de alojamientos destacados">
-            <span>{{ activeIndex + 1 }} / {{ properties.length }}</span>
-            <button type="button" aria-label="Alojamiento anterior" [disabled]="transitioning" (click)="showProperty(-1)">←</button>
-            <button type="button" aria-label="Siguiente alojamiento" [disabled]="transitioning" (click)="showProperty(1)">→</button>
+            <span>{{ activeIndex + 1 }} / {{ featured.length }}</span>
+            <button type="button" aria-label="Alojamiento anterior" [disabled]="transitioning || preloading" (click)="showProperty(-1)">←</button>
+            <button type="button" aria-label="Siguiente alojamiento" [disabled]="transitioning || preloading" (click)="showProperty(1)">→</button>
           </nav>
         }
       } @else {
@@ -119,6 +119,7 @@ export class HomeComponent implements OnInit, OnDestroy {
   featured: Property[] = [];
   activeIndex = 0;
   transitioning = false;
+  preloading = false;
   loading = false;
   error = '';
   private carouselTimer?: ReturnType<typeof setInterval>;
@@ -209,7 +210,7 @@ export class HomeComponent implements OnInit, OnDestroy {
     return matches.length === 1 ? matches[0] : query;
   }
   get activeProperty() {
-    return this.properties[this.activeIndex];
+    return this.featured[this.activeIndex];
   }
   async ngOnInit() {
     this.loading = true;
@@ -227,7 +228,7 @@ export class HomeComponent implements OnInit, OnDestroy {
     }
     catch (error) { this.error = message(error); }
     finally {
-      this.featured = this.properties.slice(0, 4);
+      this.featured = this.properties.slice(0, 6);
       this.loadLocations();
       this.loading = false;
       this.resumeCarousel();
@@ -254,18 +255,42 @@ export class HomeComponent implements OnInit, OnDestroy {
     this.carouselTimer = undefined;
   }
   resumeCarousel() {
-    if (this.carouselTimer || this.properties.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    this.carouselTimer = setInterval(() => this.showProperty(1), 6500);
+    if (this.carouselTimer || this.featured.length < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.carouselTimer = setInterval(() => this.showProperty(1), 5000);
   }
   showProperty(direction: number) {
-    if (this.properties.length < 2 || this.transitioning) return;
+    if (this.featured.length < 2 || this.transitioning || this.preloading) return;
+    const nextIndex = (this.activeIndex + direction + this.featured.length) % this.featured.length;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.transitioning = !reducedMotion;
-    const change = () => {
-      this.activeIndex = (this.activeIndex + direction + this.properties.length) % this.properties.length;
-      this.settleTimer = setTimeout(() => (this.transitioning = false), reducedMotion ? 0 : 180);
+    const beginTransition = () => {
+      if (reducedMotion) {
+        this.activeIndex = nextIndex;
+        return;
+      }
+      this.transitioning = true;
+      this.transitionTimer = setTimeout(() => {
+        this.activeIndex = nextIndex;
+        this.settleTimer = setTimeout(() => (this.transitioning = false), 90);
+      }, 260);
     };
-    this.transitionTimer = setTimeout(change, reducedMotion ? 0 : 140);
+    const imageUrl = this.featured[nextIndex].imagenes[0]?.url;
+    if (!imageUrl) {
+      beginTransition();
+      return;
+    }
+    this.preloading = true;
+    const preloadedImage = new Image();
+    let preloadFinished = false;
+    const finishPreload = () => {
+      if (preloadFinished) return;
+      preloadFinished = true;
+      this.preloading = false;
+      beginTransition();
+    };
+    preloadedImage.onload = finishPreload;
+    preloadedImage.onerror = finishPreload;
+    preloadedImage.src = imageUrl;
+    if (preloadedImage.complete) finishPreload();
   }
   async search() {
     const filters = { ...this.filters, ubicacion: this.locationForSearch() };
