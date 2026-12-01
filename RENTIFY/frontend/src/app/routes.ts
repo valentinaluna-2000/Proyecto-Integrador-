@@ -57,7 +57,7 @@ export const routes: Routes = [
     path: 'admin',
     canActivate: [adminGuard],
     data: { dashboard: true },
-    loadComponent: () => import('./admin').then((m) => m.ReportsComponent),
+    loadComponent: () => import('./admin').then((m) => m.AdminDashboardComponent),
   },
   {
     path: 'admin/propiedades',

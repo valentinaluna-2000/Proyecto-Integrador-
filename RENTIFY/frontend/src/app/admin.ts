@@ -27,6 +27,261 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
 }
 @Component({
   standalone: true,
+  imports: [RouterLink, StatusComponent],
+  template: `<div class="page admin-view admin-dashboard admin-dashboard-home">
+    <div class="admin-page-heading">
+      <div>
+        <span class="eyebrow">VISTA GENERAL</span>
+        <h1>Hola, {{ auth.user()?.nombre }}</h1>
+        <p>Agenda próxima, pendientes y actividad reciente de tus alojamientos.</p>
+      </div>
+      <a routerLink="/admin/propiedades/nueva" class="button admin-primary-action">Nueva propiedad <span aria-hidden="true">+</span></a>
+    </div>
+    <app-status [error]="error" [loading]="loading" />
+    @if (!loading && !error) {
+      <section class="admin-dashboard__metrics" aria-label="Pendientes operativos">
+        <div class="metric-grid">
+          <article class="admin-metric admin-metric--reservations">
+            <small>MOVIMIENTOS EN 7 DÍAS</small><strong>{{ upcomingEvents.length }}</strong><span>Ingresos y egresos próximos</span>
+          </article>
+          <article class="admin-metric admin-metric--income">
+            <small>RESERVAS TEMPORALES</small><strong>{{ pendingReservations.length }}</strong><span>Pendientes de confirmación</span>
+          </article>
+          <article class="admin-metric admin-metric--occupancy">
+            <small>PAGOS A REVISAR</small><strong>{{ paymentsToReview.length }}</strong><span>Requieren conciliación</span>
+          </article>
+          <article class="admin-metric admin-metric--cancellations">
+            <small>REINTEGROS A REVISAR</small><strong>{{ refundsToReview.length }}</strong><span>Cancelaciones con pago aprobado</span>
+          </article>
+        </div>
+      </section>
+      <div class="admin-dashboard-operations">
+        <article class="surface admin-dashboard__report-card">
+          <div class="admin-report-heading"><div><span class="eyebrow">AGENDA</span><h2>Próximos ingresos y egresos</h2></div><span class="admin-report-context">Próximos 7 días</span></div>
+          @if (upcomingEvents.length) {
+            <div class="admin-dashboard-list">
+              @for (event of upcomingEvents; track event.key) {
+                <a class="admin-dashboard-list-item" [routerLink]="['/admin/reservas', event.reservation.id]">
+                  <span class="admin-dashboard-list-date">{{ date(event.date) }}</span>
+                  <span class="admin-dashboard-list-main"><strong>{{ event.type }} · {{ event.reservation.propiedad_nombre }}</strong><small>Reserva #{{ event.reservation.id }} · {{ event.reservation.estado }}</small></span>
+                  <span class="admin-dashboard-list-arrow" aria-hidden="true">↗</span>
+                </a>
+              }
+            </div>
+          } @else {
+            <p class="empty">No hay ingresos o egresos programados para los próximos 7 días.</p>
+          }
+        </article>
+        <article class="surface admin-dashboard__report-card">
+          <div class="admin-report-heading"><div><span class="eyebrow">PARA RESOLVER</span><h2>Pendientes de acción</h2></div><span class="admin-report-context">{{ dashboardTasks.length }} pendientes</span></div>
+          @if (dashboardTasks.length) {
+            <div class="admin-dashboard-list">
+              @for (task of dashboardTasks; track task.key) {
+                <a class="admin-dashboard-list-item" [routerLink]="task.link">
+                  <span class="admin-dashboard-task-dot" [attr.data-kind]="task.kind"></span>
+                  <span class="admin-dashboard-list-main"><strong>{{ task.title }}</strong><small>{{ task.description }}</small></span>
+                  <span class="admin-dashboard-list-arrow" aria-hidden="true">↗</span>
+                </a>
+              }
+            </div>
+          } @else {
+            <p class="empty">No hay acciones pendientes.</p>
+          }
+        </article>
+      </div>
+      <article class="surface admin-dashboard__report-card admin-dashboard-activity">
+        <div class="admin-report-heading"><div><span class="eyebrow">ÚLTIMOS MOVIMIENTOS</span><h2>Actividad reciente</h2></div><span class="admin-report-context">Reservas, pagos y cancelaciones</span></div>
+        @if (recentActivity.length) {
+          <div class="admin-dashboard-list">
+            @for (item of recentActivity; track item.key) {
+              <a class="admin-dashboard-list-item" [routerLink]="['/admin/reservas', item.reservationId]">
+                <span class="admin-dashboard-activity-kind" [attr.data-kind]="item.kind">{{ item.kindLabel }}</span>
+                <span class="admin-dashboard-list-main"><strong>{{ item.title }}</strong><small>{{ item.description }}</small></span>
+                <time>{{ date(item.date) }}</time>
+                <span class="admin-dashboard-list-arrow" aria-hidden="true">↗</span>
+              </a>
+            }
+          </div>
+        } @else {
+          <p class="empty">Todavía no hay actividad registrada.</p>
+        }
+      </article>
+    }
+  </div>`,
+})
+export class AdminDashboardComponent implements OnInit {
+  api = inject(Api);
+  auth = inject(Auth);
+  reservations: any[] = [];
+  payments: any[] = [];
+  cancellations: any[] = [];
+  loading = true;
+  error = '';
+  date = dateLabel;
+
+  async ngOnInit() {
+    try {
+      const [reservationPage, payments, cancellations] = await Promise.all([
+        this.api.request<Page<any>>('/admin/reservations?page=1&limit=100'),
+        this.api.request<any[]>('/admin/payments'),
+        this.api.request<any[]>('/admin/cancellations'),
+      ]);
+      this.reservations = reservationPage.items;
+      this.payments = payments;
+      this.cancellations = cancellations;
+    } catch (error) {
+      this.error = message(error);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  get pendingReservations() {
+    const now = Date.now();
+    return this.reservations.filter(
+      (reservation) =>
+        reservation.estado === 'TEMPORAL' &&
+        new Date(reservation.fecha_vencimiento_temporal).getTime() > now,
+    );
+  }
+
+  get paymentsToReview() {
+    return this.payments.filter((payment) => payment.requiere_revision);
+  }
+
+  get refundsToReview() {
+    return this.cancellations.filter((cancellation) => cancellation.requiere_reintegro);
+  }
+
+  get upcomingEvents() {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const lastDay = new Date(today);
+    lastDay.setDate(lastDay.getDate() + 7);
+    const start = this.dateInputValue(today);
+    const end = this.dateInputValue(lastDay);
+    return this.reservations
+      .filter((reservation) => reservation.estado === 'CONFIRMADA')
+      .flatMap((reservation) => [
+        { key: `${reservation.id}-ingreso`, date: reservation.fecha_desde, type: 'Ingreso', reservation },
+        { key: `${reservation.id}-egreso`, date: reservation.fecha_hasta, type: 'Egreso', reservation },
+      ])
+      .filter((event) => event.date >= start && event.date < end)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.reservation.id - b.reservation.id)
+      .slice(0, 8);
+  }
+
+  get dashboardTasks() {
+    type Task = {
+      key: string;
+      kind: string;
+      title: string;
+      property: string;
+      actions: Set<string>;
+      link: (string | number)[];
+    };
+    const byReservation = new Map<number, Task>();
+    const addAction = (
+      reservationId: number,
+      property: string,
+      action: string,
+      kind: string,
+    ) => {
+      let task = byReservation.get(reservationId);
+      if (!task) {
+        task = {
+          key: `reservation-${reservationId}`,
+          kind,
+          title: `Reserva #${reservationId}`,
+          property,
+          actions: new Set<string>(),
+          link: ['/admin/reservas', reservationId],
+        };
+        byReservation.set(reservationId, task);
+      }
+      if (task.actions.size > 0 && task.kind !== kind) task.kind = 'combined';
+      else if (task.actions.size === 0) task.kind = kind;
+      task.actions.add(action);
+    };
+
+    for (const reservation of this.pendingReservations) {
+      addAction(
+        reservation.id,
+        reservation.propiedad_nombre,
+        `Confirmar reserva · vence ${this.date(reservation.fecha_vencimiento_temporal)}`,
+        'reservation',
+      );
+    }
+    for (const payment of this.paymentsToReview) {
+      addAction(
+        payment.reserva_id,
+        payment.propiedad_nombre,
+        `Conciliar pago · ${this.date(payment.fecha)}`,
+        'payment',
+      );
+    }
+    for (const cancellation of this.refundsToReview) {
+      addAction(
+        cancellation.reserva_id,
+        cancellation.propiedad_nombre,
+        `Revisar reintegro · ${this.date(cancellation.fecha)}`,
+        'refund',
+      );
+    }
+
+    return [...byReservation.values()]
+      .map((task) => ({
+        ...task,
+        title: `${task.title} · ${task.property}`,
+        description: [...task.actions].join(' · '),
+      }))
+      .slice(0, 8);
+  }
+
+  get recentActivity() {
+    const items = [
+      ...this.reservations.slice(0, 8).map((reservation) => ({
+        key: `reservation-${reservation.id}`,
+        kind: 'reservation',
+        kindLabel: 'Reserva',
+        title: `Reserva #${reservation.id} · ${reservation.propiedad_nombre}`,
+        description: `Estado: ${reservation.estado} · ${reservation.fecha_desde} al ${reservation.fecha_hasta}`,
+        date: reservation.fecha_creacion,
+        reservationId: reservation.id,
+      })),
+      ...this.payments.slice(0, 8).map((payment) => ({
+        key: `payment-${payment.id}`,
+        kind: 'payment',
+        kindLabel: 'Pago',
+        title: `Pago de reserva #${payment.reserva_id}`,
+        description: `${payment.propiedad_nombre} · ${payment.estado}`,
+        date: payment.fecha,
+        reservationId: payment.reserva_id,
+      })),
+      ...this.cancellations.slice(0, 8).map((cancellation) => ({
+        key: `cancellation-${cancellation.id}`,
+        kind: 'cancellation',
+        kindLabel: 'Cancelación',
+        title: `Reserva #${cancellation.reserva_id} · ${cancellation.propiedad_nombre}`,
+        description: cancellation.motivo,
+        date: cancellation.fecha,
+        reservationId: cancellation.reserva_id,
+      })),
+    ];
+    return items
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, 8);
+  }
+
+  private dateInputValue(date: Date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+}
+@Component({
+  standalone: true,
   imports: [RouterLink, StatusComponent, FormsModule],
   template: `<div class="page admin-view" [class.admin-dashboard]="dashboard" [class.admin-reports]="!dashboard">
     <div class="admin-page-heading">
