@@ -210,6 +210,14 @@ test('formulario crea por noche y carga y envía modalidad guardada al editar', 
   await edit.component.save();
   assert.equal(edit.calls.find((call) => call.method === 'PATCH').body.tipo_cobro, 'POR_PERSONA');
 });
+test('alta y edición presentan descripción obligatoria con límites de 20 a 1000', () => {
+  for (const id of [0, 42]) {
+    const { template } = locationEditorHarness(id);
+    assert.match(template, /Descripción \(obligatoria\)<textarea/);
+    assert.match(template, /name="descripcion"[\s\S]*?required[\s\S]*?minlength="20"[\s\S]*?maxlength="1000"/);
+    assert.match(template, /Entre 20 y 1000 caracteres/);
+  }
+});
 
 function mapDetailHarness(createMap = async () => ({ map: {} })) {
   const tokens = { Api: class Api {}, Auth: class Auth {}, ActivatedRoute: class ActivatedRoute {}, Router: class Router {} };

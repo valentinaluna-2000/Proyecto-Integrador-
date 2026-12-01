@@ -709,15 +709,15 @@ export class AdminPropertiesComponent implements OnInit {
             >
           </div>
           <label
-            >Descripción<textarea
+            >Descripción (obligatoria)<textarea
               name="descripcion"
               [(ngModel)]="data.descripcion"
               required
-              minlength="1"
-              maxlength="5000"
+              minlength="20"
+              maxlength="1000"
               rows="1"
               class="expanding-textarea"
-            ></textarea></label
+            ></textarea><span class="small muted">Entre 20 y 1000 caracteres.</span></label
           ><label
             >Dirección<textarea name="direccion" [(ngModel)]="data.direccion" required minlength="1" maxlength="250" rows="1" class="expanding-textarea"></textarea></label>
           <div class="form-grid">

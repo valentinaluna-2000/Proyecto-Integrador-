@@ -99,7 +99,7 @@ export class CancelDto {
 export class PropertyDto {
   @ApiProperty() @Transform(trim) @IsString() @MinLength(1) @MaxLength(120) nombre!: string;
   @ApiProperty() @IsIn(['casa', 'departamento', 'cabaña', 'quinta']) tipo!: string;
-  @ApiProperty() @Transform(trim) @IsString() @MinLength(1) @MaxLength(5000) descripcion!: string;
+  @ApiProperty({ minLength: 20, maxLength: 1000 }) @Transform(trim) @IsString() @MinLength(20) @MaxLength(1000) descripcion!: string;
   @ApiProperty() @Transform(trim) @IsString() @MinLength(1) @MaxLength(250) direccion!: string;
   @ApiProperty() @IsNumber() @Min(-90) @Max(90) latitud!: number;
   @ApiProperty() @IsNumber() @Min(-180) @Max(180) longitud!: number;
