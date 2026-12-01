@@ -4,6 +4,7 @@ import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { Api, Auth, Page, Property, message, money, dateLabel } from './core';
 import { StatusComponent } from './shared';
 import { SimpleDatePickerComponent } from './simple-date-picker';
+import { TimePickerComponent } from './time-picker';
 import { createLocationSelector, numericCoordinates, onMapFailure, Coordinates } from './google-maps';
 
 @Directive({ selector: 'textarea.expanding-textarea', standalone: true })
@@ -680,7 +681,7 @@ export class AdminPropertiesComponent implements OnInit {
 }
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, StatusComponent, ExpandingTextareaDirective, SimpleDatePickerComponent],
+  imports: [FormsModule, RouterLink, StatusComponent, ExpandingTextareaDirective, SimpleDatePickerComponent, TimePickerComponent],
   template: `<div class="page property-editor-page" [class.property-editor-page--create]="!id">
     <a routerLink="/admin/propiedades" class="back">← Propiedades</a>
     <h1>{{ id ? 'Editar propiedad' : 'Nuevo lugar, nuevas historias' }}</h1>
@@ -775,20 +776,8 @@ export class AdminPropertiesComponent implements OnInit {
                 max="36"
                 [(ngModel)]="data.limite_meses_reserva"
                 required /></label
-            ><label class="time-picker-label" (click)="openTimePicker($event)"
-              >Hora de ingreso<input
-                name="checkin"
-                type="time"
-                [(ngModel)]="data.hora_checkin"
-                required /></label
-            ><label class="time-picker-label" (click)="openTimePicker($event)"
-              >Hora de egreso<input
-                name="checkout"
-                type="time"
-                [(ngModel)]="data.hora_checkout"
-                required
-                [min]="checkoutMinimum"
-            /></label>
+            ><app-time-picker name="checkin" label="Hora de ingreso" [(ngModel)]="data.hora_checkin" required />
+            <app-time-picker name="checkout" label="Hora de egreso" [(ngModel)]="data.hora_checkout" required [min]="checkoutMinimum" />
           </div>
           <div class="inline">
             <label class="checkbox"
@@ -1012,22 +1001,6 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
   }
   get checkoutMinimum() {
     return this.data['hora_checkin'] >= '12:00' ? '00:00' : this.data['hora_checkin'];
-  }
-  openTimePicker(event: MouseEvent) {
-    event.preventDefault();
-    event.stopPropagation();
-    const input = (event.currentTarget as HTMLLabelElement).querySelector<HTMLInputElement>('input[type="time"]');
-    if (!input) return;
-    const picker = input as HTMLInputElement & { showPicker?: () => void };
-    if (picker.showPicker) {
-      try {
-        picker.showPicker();
-        return;
-      } catch {
-        // Keep the native control focused when the browser blocks the picker.
-      }
-    }
-    input.focus();
   }
   async ngOnInit() {
     if (this.id) {
