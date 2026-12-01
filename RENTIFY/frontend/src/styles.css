@@ -2051,7 +2051,8 @@ footer strong {
 .admin-page-heading h1 { margin: 8px 0 6px; text-wrap: balance; }
 .admin-page-heading p { margin: 0; color: var(--text-secondary); }
 .admin-primary-action { flex: 0 0 auto; }
-.admin-dashboard .admin-filters {
+.admin-dashboard .admin-filters,
+.admin-reports .admin-filters {
   display: grid;
   grid-template-columns: repeat(2, minmax(130px, 1fr)) minmax(150px, 1.2fr) minmax(140px, 1fr) auto;
   align-items: end;
@@ -2071,10 +2072,14 @@ footer strong {
   font-size: 12px;
 }
 .admin-filter-context .eyebrow { color: var(--rentify-primary); }
-.admin-dashboard .admin-filters label { min-width: 0; margin: 0; }
+.admin-dashboard .admin-filters label,
+.admin-reports .admin-filters label { min-width: 0; margin: 0; }
 .admin-dashboard .admin-filters input,
-.admin-dashboard .admin-filters select { min-height: 44px; }
-.admin-dashboard .admin-filters button { min-height: 44px; white-space: nowrap; }
+.admin-dashboard .admin-filters select,
+.admin-reports .admin-filters input,
+.admin-reports .admin-filters select { min-height: 44px; }
+.admin-dashboard .admin-filters button,
+.admin-reports .admin-filters button { min-height: 44px; white-space: nowrap; }
 .admin-dashboard__metrics { margin: 28px 0; }
 .admin-dashboard .metric-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2160,6 +2165,50 @@ footer strong {
   font-size: 12px;
 }
 .admin-dashboard .admin-occupancy-chart { margin: 18px 0 28px; }
+.admin-dashboard-operations {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 18px;
+  margin: 28px 0 18px;
+}
+.admin-dashboard-home .admin-dashboard__report-card { min-width: 0; }
+.admin-dashboard-list { display: grid; }
+.admin-dashboard-list-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+.admin-dashboard-list-item:last-child { border-bottom: 0; }
+.admin-dashboard-list-item:hover { background: color-mix(in srgb, var(--color-sage) 12%, white); }
+.admin-dashboard-list-main { display: grid; min-width: 0; gap: 4px; }
+.admin-dashboard-list-main strong { overflow: hidden; text-overflow: ellipsis; }
+.admin-dashboard-list-main small,
+.admin-dashboard-list-date,
+.admin-dashboard-list-item time { color: var(--text-secondary); font-size: 12px; }
+.admin-dashboard-list-date { min-width: 86px; font-weight: 700; }
+.admin-dashboard-list-arrow { color: var(--rentify-primary); font-size: 15px; }
+.admin-dashboard-task-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--color-secondary); }
+.admin-dashboard-task-dot[data-kind='payment'] { background: var(--color-accent); }
+.admin-dashboard-task-dot[data-kind='refund'] { background: var(--color-error, #b54747); }
+.admin-dashboard-activity-kind {
+  min-width: 90px;
+  padding: 5px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-secondary);
+  color: var(--rentify-primary);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+.admin-dashboard-activity-kind[data-kind='payment'] { background: color-mix(in srgb, var(--color-accent) 18%, white); }
+.admin-dashboard-activity-kind[data-kind='cancellation'] { background: color-mix(in srgb, var(--color-sage) 30%, white); }
+.admin-dashboard-activity .admin-dashboard-list-item { grid-template-columns: auto minmax(0, 1fr) minmax(90px, auto) 18px; }
 .admin-dashboard .bar-row {
   gap: 16px;
   min-height: 30px;
@@ -2188,11 +2237,14 @@ footer strong {
 .admin-dashboard .empty { padding: 32px 20px; }
 
 @media (max-width: 1100px) {
-  .admin-dashboard .admin-filters {
+  .admin-dashboard .admin-filters,
+  .admin-reports .admin-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .admin-dashboard .admin-filters button { grid-column: 1 / -1; }
+  .admin-dashboard .admin-filters button,
+  .admin-reports .admin-filters button { grid-column: 1 / -1; }
   .admin-dashboard .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-dashboard-operations { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 700px) {
   .admin-shell {
@@ -2238,11 +2290,19 @@ footer strong {
 }
 @media (max-width: 420px) {
   .admin-page-heading { align-items: flex-start; flex-direction: column; }
-  .admin-dashboard .admin-filters { grid-template-columns: minmax(0, 1fr); padding: 16px; }
-  .admin-dashboard .admin-filters button { grid-column: auto; width: 100%; }
+  .admin-dashboard .admin-filters,
+  .admin-reports .admin-filters { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .admin-dashboard .admin-filters button,
+  .admin-reports .admin-filters button { grid-column: auto; width: 100%; }
   .admin-filter-context { align-items: flex-start; flex-direction: column; gap: 4px; }
   .admin-dashboard .metric-grid { grid-template-columns: minmax(0, 1fr); }
   .admin-dashboard .admin-metric { min-height: 138px; }
+  .admin-dashboard-list-item,
+  .admin-dashboard-activity .admin-dashboard-list-item { grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
+  .admin-dashboard-list-arrow,
+  .admin-dashboard-list-item time { display: none; }
+  .admin-dashboard-list-date,
+  .admin-dashboard-activity-kind { min-width: 76px; font-size: 10px; }
   .admin-report-heading { align-items: flex-start; flex-direction: column; }
   .admin-dashboard .bar-row { gap: 9px; }
   .admin-dashboard .bar-row > span { width: min(33%, 110px); }

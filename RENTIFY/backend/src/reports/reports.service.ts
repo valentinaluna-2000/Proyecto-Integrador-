@@ -47,15 +47,15 @@ export class ReportsService implements ILogicaReportes {
       args.slice(0, 2),
     )) as PropertyReportRow[];
     const reservations = (await this.db.query(
-      'SELECT r.*,p.nombre AS propiedad_nombre FROM reservas r JOIN propiedades p ON p.id=r.propiedad_id WHERE p.propietario_id=$1 AND ($2::int IS NULL OR p.id=$2) AND r.fecha_desde<$4::date AND r.fecha_hasta>$3::date ORDER BY r.fecha_desde',
+      'SELECT r.*,p.nombre AS propiedad_nombre FROM reservas r JOIN propiedades p ON p.id=r.propiedad_id WHERE p.propietario_id=$1 AND ($2::int IS NULL OR p.id=$2) AND r.fecha_desde<$4::date AND r.fecha_hasta>$3::date ORDER BY r.fecha_desde DESC, r.id DESC',
       args,
     )) as ReservationReportRow[];
     const income = (await this.db.query(
-      "SELECT pay.*,p.nombre AS propiedad_nombre FROM pagos pay JOIN reservas r ON r.id=pay.reserva_id JOIN propiedades p ON p.id=r.propiedad_id WHERE p.propietario_id=$1 AND ($2::int IS NULL OR p.id=$2) AND pay.estado='APROBADO' AND pay.fecha>=($3::date::timestamp AT TIME ZONE 'America/Argentina/Cordoba') AND pay.fecha<($4::date::timestamp AT TIME ZONE 'America/Argentina/Cordoba') ORDER BY pay.fecha",
+      "SELECT pay.*,p.nombre AS propiedad_nombre FROM pagos pay JOIN reservas r ON r.id=pay.reserva_id JOIN propiedades p ON p.id=r.propiedad_id WHERE p.propietario_id=$1 AND ($2::int IS NULL OR p.id=$2) AND pay.estado='APROBADO' AND pay.fecha>=($3::date::timestamp AT TIME ZONE 'America/Argentina/Cordoba') AND pay.fecha<($4::date::timestamp AT TIME ZONE 'America/Argentina/Cordoba') ORDER BY pay.fecha DESC, pay.id DESC",
       args,
     )) as PaymentReportRow[];
     const cancellations = (await this.db.query(
-      "SELECT c.*,p.nombre AS propiedad_nombre FROM cancelaciones c JOIN reservas r ON r.id=c.reserva_id JOIN propiedades p ON p.id=r.propiedad_id WHERE p.propietario_id=$1 AND ($2::int IS NULL OR p.id=$2) AND c.fecha>=($3::date::timestamp AT TIME ZONE 'America/Argentina/Cordoba') AND c.fecha<($4::date::timestamp AT TIME ZONE 'America/Argentina/Cordoba') ORDER BY c.fecha",
+      "SELECT c.*,p.nombre AS propiedad_nombre FROM cancelaciones c JOIN reservas r ON r.id=c.reserva_id JOIN propiedades p ON p.id=r.propiedad_id WHERE p.propietario_id=$1 AND ($2::int IS NULL OR p.id=$2) AND c.fecha>=($3::date::timestamp AT TIME ZONE 'America/Argentina/Cordoba') AND c.fecha<($4::date::timestamp AT TIME ZONE 'America/Argentina/Cordoba') ORDER BY c.fecha DESC, c.id DESC",
       args,
     )) as CancellationReportRow[];
     const occupied = reservations
