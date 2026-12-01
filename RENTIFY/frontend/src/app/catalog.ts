@@ -335,12 +335,15 @@ export class CatalogComponent implements OnInit {
 
             @if (mapStatus !== 'unavailable') {
               <div class="property-map-frame">
-                <div #mapContainer class="property-map" role="region" aria-label="Ubicación de la propiedad en Google Maps"></div>
+                <div
+                  #mapContainer
+                  class="property-map"
+                  role="region"
+                  aria-label="Ubicación de la propiedad en Google Maps"
+                ></div>
               </div>
             } @else {
-              <p class="notice">
-                El mapa no está disponible. Podés consultar la dirección indicada arriba.
-              </p>
+              <p class="notice">El mapa no está disponible por el momento.</p>
             }
           </section>
           <section class="detail-section weather-section">
