@@ -163,6 +163,7 @@ function locationEditorHarness(id = 0, failMap = false) {
     './core': { ...tokens, message: (error) => error.message, money: () => '', dateLabel: () => '' },
     './shared': { StatusComponent: class {} },
     './simple-date-picker': { SimpleDatePickerComponent: class {} },
+    './time-picker': { TimePickerComponent: class {} },
     './google-maps': { numericCoordinates: geo.numericCoordinates, onMapFailure: () => () => {}, createLocationSelector: async (_element, position, _key, callback) => { initial = position; selected = callback; if (failMap) throw new Error('fallo'); return selector; } },
   };
   const source = readFileSync(new URL('../src/app/admin.ts', import.meta.url), 'utf8');
@@ -171,6 +172,45 @@ function locationEditorHarness(id = 0, failMap = false) {
   vm.runInNewContext(code, { exports, require: (name) => { if (!mocks[name]) throw new Error(`Import inesperado: ${name}`); return mocks[name]; }, URL, Date });
   return { component: new exports.PropertyEditorComponent(), calls, positions, template: templates.get('PropertyEditorComponent'), select: (point) => selected(point), getInitial: () => initial, getDestroyed: () => destroyed };
 }
+function timePickerHarness() {
+  class ElementRef { constructor(nativeElement) { this.nativeElement = nativeElement; } }
+  const host = { contains: () => true, getBoundingClientRect: () => ({ left: 0 }) };
+  const mocks = {
+    '@angular/core': {
+      booleanAttribute: (value) => value !== null && value !== undefined && value !== false && value !== 'false',
+      Component: () => (target) => target,
+      ElementRef,
+      forwardRef: (factory) => factory(),
+      HostBinding: () => () => {},
+      HostListener: () => () => {},
+      inject: () => new ElementRef(host),
+      Input: () => () => {},
+      ViewChild: () => () => {},
+    },
+    '@angular/forms': { NG_VALIDATORS: Symbol(), NG_VALUE_ACCESSOR: Symbol() },
+  };
+  const source = readFileSync(new URL('../src/app/time-picker.ts', import.meta.url), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, useDefineForClassFields: false } }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports, require: (name) => { if (!mocks[name]) throw new Error(`Import inesperado: ${name}`); return mocks[name]; } });
+  return new exports.TimePickerComponent();
+}
+test('selector horario mantiene formato HH:mm al elegir hora, minutos y período', () => {
+  const picker = timePickerHarness(); let emitted;
+  picker.registerOnChange((value) => { emitted = value; });
+  picker.writeValue('15:10'); picker.open = true;
+  picker.selectPart('hour', '04'); assert.equal(picker.value, '16:10');
+  picker.selectPart('minute', '45'); assert.equal(picker.value, '16:45');
+  picker.selectPart('period', 'AM'); assert.equal(picker.value, '04:45');
+  assert.equal(emitted, '04:45'); assert.equal(picker.open, false);
+});
+test('selector horario conserva required y hora mínima del control', () => {
+  const picker = timePickerHarness(); picker.required = true; picker.min = '10:00';
+  assert.equal(picker.validate({ value: '' }).required, true);
+  const minError = picker.validate({ value: '09:59' });
+  assert.equal(minError.min.min, '10:00'); assert.equal(minError.min.actual, '09:59');
+  assert.equal(picker.validate({ value: '10:00' }), null);
+});
 test('alta no guarda Córdoba por defecto, permite inputs manuales y tolera fallo Maps', async () => {
   const h = locationEditorHarness(0, true);
   assert.match(h.template, /min="-90" max="90"/); assert.match(h.template, /min="-180" max="180"/);
