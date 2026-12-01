@@ -54,7 +54,6 @@ import { PasswordVisibilityDirective } from './password-visibility.directive';
           </section>
         </div>
         <aside class="auth-promo" aria-live="polite">
-          <img src="/house.svg" alt="" aria-hidden="true" />
           <div class="auth-promo-copy">
             <span class="eyebrow">{{ mode === 'login' ? 'DESCUBRÍ RENTIFY' : 'QUÉ BUENO TENERTE DE VUELTA' }}</span>
             <h2>{{ mode === 'login' ? 'Tu próxima estadía empieza acá.' : 'Volvé a tus planes.' }}</h2>
@@ -63,7 +62,6 @@ import { PasswordVisibilityDirective } from './password-visibility.directive';
               {{ mode === 'login' ? 'Crear una cuenta' : 'Iniciar sesión' }} <span>↗</span>
             </button>
           </div>
-          <span class="auth-promo-mark" aria-hidden="true">R</span>
         </aside>
       </div>
     </div>
