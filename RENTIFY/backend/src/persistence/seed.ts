@@ -189,6 +189,18 @@ export async function runSeed() {
           porcentaje_sena: '35.00',
           photo: 'photo-1502672260266-1c1ef2d93688',
         },
+        {
+          nombre: 'Rincón de los Aromos',
+          tipo: 'cabaña',
+          direccion: 'La Cumbrecita, Córdoba',
+          latitud: '-31.8975',
+          longitud: '-64.7765',
+          precio_noche: '15000.00',
+          tipo_cobro: 'POR_PERSONA' as const,
+          capacidad: 4,
+          porcentaje_sena: '30.00',
+          photo: 'photo-1449158743715-0a90ebb6d2d8',
+        },
       ];
       for (const [index, item] of demo.entries()) {
         if (
@@ -222,7 +234,7 @@ export async function runSeed() {
             .plus({ days: 7 + index * 3 })
             .toISODate()!,
           to = DateTime.fromISO(from).plus({ days: 3 }).toISODate()!;
-        const amounts = quote(from, to, p.precio_noche, p.porcentaje_sena);
+        const amounts = quote(from, to, p.precio_noche, p.porcentaje_sena, p.tipo_cobro as import('../common/domain').TipoCobro, 2);
         const r = await tx.save(Reserva, {
           propiedad_id: p.id,
           cliente_id: client.id,

@@ -603,7 +603,7 @@ export class ReportsComponent implements OnInit {
           <tr>
             <th>Alojamiento</th>
             <th>Capacidad</th>
-            <th>Precio / noche</th>
+            <th>Tarifa publicada</th>
             <th>Seña</th>
             <th>Estado</th>
             <th>Gestión</th>
@@ -619,7 +619,7 @@ export class ReportsComponent implements OnInit {
                 </span>
               </td>
               <td>{{ p.capacidad }} personas</td>
-              <td>{{ money(p.precio_noche) }}</td>
+              <td>{{ money(p.precio_noche) }} {{ p.tipo_cobro === 'POR_PERSONA' ? '/ persona / noche' : '/ noche' }}</td>
               <td>{{ p.porcentaje_sena }}%</td>
               <td>
                 <span class="badge" [attr.data-state]="p.estado">{{ p.estado === 'ACTIVA' ? 'Activa' : 'Inactiva' }}</span>
@@ -680,7 +680,7 @@ export class AdminPropertiesComponent implements OnInit {
 }
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, StatusComponent, ExpandingTextareaDirective],
+  imports: [FormsModule, RouterLink, StatusComponent, ExpandingTextareaDirective, SimpleDatePickerComponent],
   template: `<div class="page property-editor-page" [class.property-editor-page--create]="!id">
     <a routerLink="/admin/propiedades" class="back">← Propiedades</a>
     <h1>{{ id ? 'Editar propiedad' : 'Nuevo lugar, nuevas historias' }}</h1>
@@ -801,7 +801,14 @@ export class AdminPropertiesComponent implements OnInit {
           </div>
           <h3>Precio y disponibilidad</h3>
           <div class="form-grid">
-            <label>Precio por noche (ARS)
+            <fieldset class="charge-type">
+              <legend>Modalidad de cobro</legend>
+              <div class="input-affix charge-type__options">
+                <label class="checkbox"><input type="radio" name="tipo_cobro" [(ngModel)]="data.tipo_cobro" value="POR_NOCHE" required /> Por noche</label>
+                <label class="checkbox"><input type="radio" name="tipo_cobro" [(ngModel)]="data.tipo_cobro" value="POR_PERSONA" required /> Por persona y noche</label>
+              </div>
+            </fieldset>
+            <label>{{ data.tipo_cobro === 'POR_PERSONA' ? 'Precio por persona y noche (ARS)' : 'Precio por noche (ARS)' }}
               <span class="input-affix">
                 <span aria-hidden="true">$</span>
                 <input name="precio" type="number" min="0.01" step="0.01" [(ngModel)]="data.precio_noche" required />
@@ -940,6 +947,7 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
     acepta_menores: true,
     limite_meses_reserva: 12,
     precio_noche: '50000',
+    tipo_cobro: 'POR_NOCHE',
     porcentaje_sena: '30',
     estado: 'ACTIVA',
   };
@@ -1049,6 +1057,7 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
   }
   save() {
     return this.action(async () => {
+      if (!this.numericLocation) throw new Error('Ingresá una ubicación válida.');
       const isNew = !this.id;
       const body = {
         ...this.data,

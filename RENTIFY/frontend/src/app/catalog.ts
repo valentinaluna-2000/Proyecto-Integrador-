@@ -426,7 +426,7 @@ export class CatalogComponent implements OnInit {
           </section>
         </div>
         <aside class="booking-card">
-          <strong class="price">{{ money(p.precio_noche) }} <small>/ noche</small></strong>
+          <strong class="price">{{ money(p.precio_noche) }} <small>{{ p.tipo_cobro === 'POR_PERSONA' ? '/ persona / noche' : '/ noche' }}</small></strong>
           <p class="muted small">Elegí ingreso y egreso directamente en el calendario.</p>
           <form #bookingForm="ngForm" (ngSubmit)="bookingForm.valid && reserve()">
             <app-availability-calendar
@@ -452,10 +452,10 @@ export class CatalogComponent implements OnInit {
                 }}
               </p>
             }
-            @if (nights > 0) {
+            @if (validQuote) {
               <dl class="costs">
                 <div>
-                  <dt>{{ nights }} noches</dt>
+                  <dt>{{ money(p.precio_noche) }} × {{ p.tipo_cobro === 'POR_PERSONA' ? guests + (guests === 1 ? ' persona × ' : ' personas × ') : '' }}{{ nights }} {{ nights === 1 ? 'noche' : 'noches' }}</dt>
                   <dd>{{ money(total) }}</dd>
                 </div>
                 <div>
@@ -517,7 +517,16 @@ export class DetailComponent implements OnInit, OnDestroy {
       : 0;
   }
   get total() {
-    return new Decimal(this.property?.precio_noche || 0).mul(this.nights).toFixed(2);
+    return new Decimal(this.property?.precio_noche || 0).mul(this.nights).mul(this.property?.tipo_cobro === 'POR_PERSONA' ? this.guests : 1).toFixed(2);
+  }
+  get validQuote() {
+    const validDate = (value: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const time = Date.parse(value);
+      return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+    };
+    return !!this.property && Number.isInteger(this.guests) && this.guests >= 1 && this.guests <= this.property.capacidad &&
+      validDate(this.from) && validDate(this.to) && Number.isFinite(this.nights) && this.nights > 0;
   }
   get deposit() {
     return new Decimal(this.total)
