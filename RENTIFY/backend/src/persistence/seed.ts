@@ -28,7 +28,10 @@ export async function runSeed() {
   const adminEmail = required('DEMO_ADMIN_EMAIL').toLowerCase(),
     adminPassword = required('DEMO_ADMIN_PASSWORD'),
     clientEmail = required('DEMO_CLIENT_EMAIL').toLowerCase(),
-    clientPassword = required('DEMO_CLIENT_PASSWORD');
+    clientPassword = required('DEMO_CLIENT_PASSWORD'),
+    clientDocument = required('DEMO_CLIENT_DOCUMENTO').trim();
+  if (!/^[\w.-]{5,30}$/.test(clientDocument))
+    throw new Error('DEMO_CLIENT_DOCUMENTO debe tener entre 5 y 30 caracteres válidos.');
   if (adminEmail === clientEmail)
     throw new Error('Usá emails distintos para administrador y cliente demo.');
   if (
@@ -114,7 +117,7 @@ export async function runSeed() {
           auth_user_id: clientId,
           nombre: 'Cliente',
           apellido: 'Demo',
-          documento: 'DEMO-CLIENTE-001',
+          documento: clientDocument,
           email: clientEmail,
           telefono: '+543511111111',
           fecha_nacimiento: '1995-06-15',

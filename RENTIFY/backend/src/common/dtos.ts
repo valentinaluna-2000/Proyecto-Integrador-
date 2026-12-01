@@ -18,6 +18,14 @@ import {
 import { PartialType, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PropiedadEstado } from './domain';
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+export class SyncPaymentDto {
+  @ApiPropertyOptional()
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString()
+  @Matches(/^\d+$/)
+  @MaxLength(30)
+  paymentId?: string;
+}
 export class EmailDto {
   @ApiProperty()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))

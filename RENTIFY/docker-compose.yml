@@ -52,7 +52,7 @@ services:
         done
   migrate:
     <<: *backend
-    command: ['node', 'dist/persistence/initialize.js']
+    command: ['node', 'dist/persistence/initialize.js', '--require-smtp']
     restart: 'no'
     depends_on:
       kafka-init:

@@ -10,7 +10,7 @@ import { Auth } from './core';
   <div class="admin-shell">
     <header class="admin-topbar">
       <a routerLink="/" class="brand" aria-label="Rentify inicio">
-        <img src="/branding/rentify-logo.png" alt="Rentify" />
+        <img src="/branding/rentify-logo.webp" alt="Rentify" />
       </a>
       <div class="admin-topbar-context">
         <span class="eyebrow">ESPACIO DE ADMINISTRACIÓN</span>
@@ -41,7 +41,7 @@ import { Auth } from './core';
   </div>
 } @else {
   <header class="public-header">
-    <a routerLink="/" class="brand" aria-label="Rentify inicio"><img src="/branding/rentify-logo.png" alt="Rentify" /></a>
+    <a routerLink="/" class="brand" aria-label="Rentify inicio"><img src="/branding/rentify-logo.webp" alt="Rentify" /></a>
     <nav aria-label="Navegación principal">
       <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Inicio</a>
       <a routerLink="/propiedades" routerLinkActive="active">Propiedades</a>
@@ -62,7 +62,7 @@ import { Auth } from './core';
   <main><router-outlet /></main>
   <footer>
     <div class="footer-brand-group">
-      <a routerLink="/" class="brand footer-brand" aria-label="Rentify inicio"><img src="/branding/rentify-house-mark.png" alt="" /></a>
+      <a routerLink="/" class="brand footer-brand" aria-label="Rentify inicio"><img src="/branding/rentify-house-mark.webp" alt="" /></a>
       <p class="footer-signoff"><span>Tu lugar por un tiempo,</span><strong>tus recuerdos para siempre.</strong></p>
     </div>
     <div>

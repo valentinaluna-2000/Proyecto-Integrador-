@@ -8,11 +8,10 @@ async function initialize() {
     'SUPABASE_URL',
     'SUPABASE_ANON_KEY',
     'SUPABASE_SERVICE_ROLE_KEY',
-    'SMTP_USER',
-    'SMTP_APP_PASSWORD',
-    'SMTP_FROM',
   ])
     required(key);
+  if (process.argv.includes('--require-smtp'))
+    for (const key of ['SMTP_USER', 'SMTP_APP_PASSWORD', 'SMTP_FROM']) required(key);
   if (env('NODE_ENV') === 'production') required('MERCADOPAGO_WEBHOOK_SECRET');
   const source = (await import('./data-source')).default;
   await source.initialize();

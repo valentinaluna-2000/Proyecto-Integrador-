@@ -1,14 +1,15 @@
-import { Component, inject, OnInit, ViewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, inject, OnInit, OnDestroy, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { coordinates, createPropertyMap, onMapFailure } from './google-maps';
 import Decimal from 'decimal.js';
 import { Api, Auth, Page, Property, message, money } from './core';
 import { PropertyCardComponent, StatusComponent } from './shared';
 import { AvailabilityCalendarComponent } from './calendar';
+import { SimpleDatePickerComponent } from './simple-date-picker';
 @Component({
   standalone: true,
-  imports: [FormsModule, PropertyCardComponent, StatusComponent],
+  imports: [FormsModule, PropertyCardComponent, StatusComponent, SimpleDatePickerComponent],
   template: ` <section class="page catalog-page">
       <div class="section-heading">
         <div>
@@ -18,36 +19,53 @@ import { AvailabilityCalendarComponent } from './calendar';
         <span class="muted">{{ total }} alojamientos encontrados</span>
       </div>
       <form class="search-panel" (ngSubmit)="search()">
-        <label class="wide"
-          >¿A dónde vamos?<input
-            name="ubicacion"
-            [(ngModel)]="filters.ubicacion"
-            placeholder="Ciudad, zona o alojamiento" /></label
-        ><label>Ingreso<input name="desde" type="date" [(ngModel)]="filters.fecha_desde" /></label
-        ><label>Egreso<input name="hasta" type="date" [(ngModel)]="filters.fecha_hasta" /></label
-        ><label
+        <label class="wide location-field catalog-location-field"
+          >¿A dónde vamos?<div class="location-autocomplete">
+            <input name="ubicacion" [(ngModel)]="filters.ubicacion" placeholder="Escribí una ubicación" role="combobox" aria-autocomplete="list" aria-controls="catalog-location-options" [attr.aria-expanded]="locationOpen && locationSuggestions.length > 0" [attr.aria-activedescendant]="activeLocationIndex >= 0 ? 'catalog-location-option-' + activeLocationIndex : null" (focus)="openLocationSuggestions()" (input)="onLocationInput()" (keydown)="onLocationKeydown($event)" />
+            @if (filters.ubicacion) {
+              <button type="button" class="location-clear" aria-label="Limpiar ubicación" (mousedown)="$event.preventDefault()" (click)="clearLocation()">×</button>
+            }
+            @if (locationOpen && locationSuggestions.length) {
+              <div id="catalog-location-options" class="location-suggestions" role="listbox">
+                @for (ubicacion of locationSuggestions; track ubicacion; let i = $index) {
+                  <button type="button" role="option" [id]="'catalog-location-option-' + i" [attr.aria-selected]="activeLocationIndex === i" [class.is-active]="activeLocationIndex === i" (mousedown)="$event.preventDefault()" (click)="selectLocation(ubicacion)">{{ ubicacion }}</button>
+                }
+              </div>
+            }
+          </div></label
+        ><div class="catalog-date-range">
+          <app-simple-date-picker [valor]="dateValue('fecha_desde')" [min]="today" [mostrarAnio]="true" etiquetaAccesible="Ingreso" (fechaElegida)="onCheckInChange($event)" />
+          <app-simple-date-picker [valor]="dateValue('fecha_hasta')" [min]="minCheckOut" [mesInicial]="dateMonth('fecha_desde')" [mostrarAnio]="true" etiquetaAccesible="Egreso" (fechaElegida)="onCheckOutChange($event)" />
+        </div>
+        ><label class="catalog-guests-field"
           >Huéspedes<input
             name="capacidad"
             type="number"
             min="1"
             [(ngModel)]="filters.capacidad"
             placeholder="2" /></label
-        ><button [disabled]="loading">Buscar <span>↗</span></button>
+        ><button class="catalog-search-button" [disabled]="loading">Buscar <span>↗</span></button>
         <details class="filter-details">
           <summary>Más filtros</summary>
           <div class="filters-extra">
-            <label
-              >Precio mínimo<input
-                name="min"
-                type="number"
-                min="0"
-                [(ngModel)]="filters.precio_min" /></label
-            ><label
-              >Precio máximo<input
-                name="max"
-                type="number"
-                min="0"
-                [(ngModel)]="filters.precio_max" /></label
+            <label class="price-field"
+              >Precio mínimo<div class="price-field__control">
+                <span class="price-field__prefix" aria-hidden="true">$</span>
+                <input
+                  name="min"
+                  type="text"
+                  inputmode="numeric"
+                  [value]="precioMinDisplay"
+                  (input)="formatPriceInput($event, 'precio_min')" /></div></label
+            ><label class="price-field"
+              >Precio máximo<div class="price-field__control">
+                <span class="price-field__prefix" aria-hidden="true">$</span>
+                <input
+                  name="max"
+                  type="text"
+                  inputmode="numeric"
+                  [value]="precioMaxDisplay"
+                  (input)="formatPriceInput($event, 'precio_max')" /></div></label
             ><label
               >Mascotas<select name="pets" [(ngModel)]="filters.mascotas">
                 <option value="">Indistinto</option>
@@ -96,22 +114,156 @@ export class CatalogComponent implements OnInit {
   total = 0;
   page = 1;
   readonly limit = 12;
+  readonly today = this.localDateString(new Date());
+  dateValue(key: 'fecha_desde' | 'fecha_hasta') { return String(this.filters[key] || ''); }
+  dateMonth(key: 'fecha_desde' | 'fecha_hasta') { return this.dateValue(key).slice(0, 7); }
+  get minCheckOut() {
+    const ingreso = String(this.filters.fecha_desde || '');
+    return this.addLocalDays(ingreso || this.today, 1);
+  }
+  onCheckInChange(value: string | number) {
+    const ingreso = String(value || '');
+    this.filters.fecha_desde = ingreso;
+    const egreso = String(this.filters.fecha_hasta || '');
+    if (ingreso && egreso && ingreso >= egreso) this.filters.fecha_hasta = '';
+  }
+  onCheckOutChange(value: string) { this.filters.fecha_hasta = value; }
+  private localDateString(date: Date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+  private addLocalDays(value: string, days: number) {
+    const [year, month, day] = value.split('-').map(Number);
+    const date = new Date(year, month - 1, day, 12);
+    date.setDate(date.getDate() + days);
+    return this.localDateString(date);
+  }
   get pageCount() {
     return Math.max(1, Math.ceil(this.total / this.limit));
   }
   loading = false;
   error = '';
+  ubicaciones: string[] = [];
   filters: Record<string, any> = { ubicacion: '', mascotas: '', menores: '' };
+  locationOpen = false;
+  activeLocationIndex = -1;
+  get locationSuggestions() {
+    const query = this.normalizeLocation(String(this.filters.ubicacion || ''));
+    return this.ubicaciones
+      .filter((location) => !query || this.normalizeLocation(location).includes(query))
+      .slice(0, 8);
+  }
+  // Compara ubicaciones ignorando mayúsculas, tildes y espacios repetidos.
+  private normalizeLocation(value: string) {
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-AR').trim().replace(/\s+/g, ' ');
+  }
+  openLocationSuggestions() {
+    this.locationOpen = true;
+  }
+  onLocationInput() {
+    this.locationOpen = true;
+    this.activeLocationIndex = -1;
+  }
+  clearLocation() {
+    this.filters.ubicacion = '';
+    this.locationOpen = true;
+    this.activeLocationIndex = -1;
+  }
+  selectLocation(location: string) {
+    this.filters.ubicacion = location;
+    this.locationOpen = false;
+    this.activeLocationIndex = -1;
+  }
+  onLocationKeydown(event: KeyboardEvent) {
+    const count = this.locationSuggestions.length;
+    if (event.key === 'Escape') {
+      this.locationOpen = false;
+      this.activeLocationIndex = -1;
+    } else if (event.key === 'ArrowDown' && count) {
+      event.preventDefault();
+      this.locationOpen = true;
+      this.activeLocationIndex = (this.activeLocationIndex + 1) % count;
+    } else if (event.key === 'ArrowUp' && count) {
+      event.preventDefault();
+      this.locationOpen = true;
+      this.activeLocationIndex = this.activeLocationIndex <= 0 ? count - 1 : this.activeLocationIndex - 1;
+    } else if (event.key === 'Enter' && this.locationOpen && this.activeLocationIndex >= 0) {
+      event.preventDefault();
+      this.selectLocation(this.locationSuggestions[this.activeLocationIndex]);
+    }
+  }
+  @HostListener('document:click', ['$event'])
+  closeLocationSuggestionsOutside(event: MouseEvent) {
+    if (event.target instanceof Element && event.target.closest('.location-autocomplete')) return;
+    this.locationOpen = false;
+    this.activeLocationIndex = -1;
+  }
+  private locationForSearch() {
+    const query = String(this.filters.ubicacion || '');
+    if (!query.trim()) return '';
+    const normalized = this.normalizeLocation(query);
+    const matches = this.ubicaciones.filter((location) => this.normalizeLocation(location).includes(normalized));
+    return matches.length === 1 ? matches[0] : query;
+  }
+  precioMinDisplay = '';
+  precioMaxDisplay = '';
+  formatPriceInput(event: Event, key: 'precio_min' | 'precio_max') {
+    const input = event.target as HTMLInputElement;
+    const cursor = input.selectionStart ?? input.value.length;
+    const digitsBeforeCursor = input.value.slice(0, cursor).replace(/\D/g, '').length;
+    const digits = input.value.replace(/\D/g, '');
+    const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    let nextCursor = 0;
+    let digitsSeen = 0;
+    while (nextCursor < formatted.length && digitsSeen < digitsBeforeCursor) {
+      if (/\d/.test(formatted[nextCursor])) digitsSeen++;
+      nextCursor++;
+    }
+    input.value = formatted;
+    input.setSelectionRange(nextCursor, nextCursor);
+    this.filters[key] = digits;
+    if (key === 'precio_min') this.precioMinDisplay = formatted;
+    else this.precioMaxDisplay = formatted;
+  }
   ngOnInit() {
     const params = this.route.snapshot.queryParamMap;
     for (const key of ['ubicacion', 'fecha_desde', 'fecha_hasta', 'capacidad']) {
       const value = params.get(key);
       if (value) this.filters[key] = value;
     }
+    void this.loadLocations();
     void this.search();
+  }
+  async loadLocations() {
+    try {
+      const properties: Property[] = [];
+      const limit = 100;
+      let page = 1;
+      let total = 0;
+      do {
+        const result = await this.api.request<Page<Property>>(`/properties?page=${page}&limit=${limit}`);
+        properties.push(...result.items);
+        total = result.total;
+        page += 1;
+        if (!result.items.length) break;
+      } while (properties.length < total);
+
+      const unique = new Map<string, string>();
+      for (const property of properties) {
+        const location = property.direccion.trim().replace(/\s+/g, ' ');
+        // Evita mostrar domicilios que incluyan números de calle.
+        if (!location || /\d/.test(location)) continue;
+        const key = this.normalizeLocation(location);
+        if (!unique.has(key)) unique.set(key, location);
+      }
+      this.ubicaciones = [...unique.values()].sort((a, b) => a.localeCompare(b, 'es-AR'));
+    } catch {
+      // La búsqueda del catálogo sigue disponible si falla la carga de ubicaciones.
+      this.ubicaciones = [];
+    }
   }
   async search() {
     this.page = 1;
+    this.filters.ubicacion = this.locationForSearch();
     await this.loadPage();
   }
   async loadPage(page = this.page) {
@@ -191,26 +343,77 @@ export class CatalogComponent implements OnInit {
                 ></iframe>
               </div>
             } @else {
-              <p class="notice">
-                El mapa no está disponible. Podés consultar la dirección indicada arriba.
-              </p>
+              <p class="notice">El mapa no está disponible por el momento.</p>
             }
           </section>
-          <section class="detail-section">
+          <section class="detail-section weather-section">
             <h2>El clima durante tu estadía</h2>
             @if (weather?.disponible) {
               <div class="weather-days">
                 @for (day of weather.daily.time; track day; let i = $index) {
-                  <div>
-                    <b>{{ day.slice(5) }}</b
-                    ><span
-                      >{{ weather.daily.temperature_2m_min[i] }}° /
-                      {{ weather.daily.temperature_2m_max[i] }}°</span
-                    ><small>{{ condition(weather.daily.weather_code[i]) }}</small
-                    ><small
-                      >{{ weather.daily.precipitation_sum[i] }} mm ·
-                      {{ weather.daily.wind_speed_10m_max[i] }} km/h</small
-                    >
+                  @let conditionText = condition(weather.daily.weather_code[i]);
+                  @let conditionFamily = weatherConditionFamily(conditionText);
+                  <div class="weather-day">
+                    <b>{{ weatherDate(day) }}</b>
+                    <div class="weather-day__main">
+                      <span class="weather-day__icon-wrap" aria-hidden="true">
+                        <svg class="weather-day__icon" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true" focusable="false">
+                          @switch (conditionFamily) {
+                            @case ('sunny') {
+                              <g class="weather-icon--sun">
+                                <circle cx="12" cy="12" r="3.5" />
+                                <path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2.5 12h2m15 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+                              </g>
+                            }
+                            @case ('partly-cloudy') {
+                              <g class="weather-icon--sun">
+                                <circle cx="16" cy="7.5" r="2.7" />
+                                <path d="M16 2.5v1.2m0 7.6v1.2m5-5h-1.2m-7.6 0H11m8.5-3.5-.9.9m-5.2 5.2-.9.9" />
+                              </g>
+                              <path class="weather-icon--cloud" d="M5 18.5h11a3.5 3.5 0 0 0 .2-7 4.8 4.8 0 0 0-9.2 1.2A2.9 2.9 0 0 0 5 18.5Z" />
+                            }
+                            @case ('cloudy') {
+                              <path class="weather-icon--cloud" d="M5 18.5h13a4 4 0 0 0 .2-8 5.5 5.5 0 0 0-10.6 1.3A3.4 3.4 0 0 0 5 18.5Z" />
+                            }
+                            @case ('rain') {
+                              <path class="weather-icon--cloud" d="M5 15.5h13a4 4 0 0 0 .2-8 5.5 5.5 0 0 0-10.6 1.3A3.4 3.4 0 0 0 5 15.5Z" />
+                              <g class="weather-icon--rain">
+                                <path d="M6.8 17.1c0 .9.6 1.6 1.3 1.6s1.3-.7 1.3-1.6-1.3-2.3-1.3-2.3-1.3 1.4-1.3 2.3Z" />
+                                <path d="M12 18.1c0 .9.6 1.6 1.3 1.6s1.3-.7 1.3-1.6-1.3-2.3-1.3-2.3-1.3 1.4-1.3 2.3Z" />
+                                <path d="M17.2 17.1c0 .9.6 1.6 1.3 1.6s1.3-.7 1.3-1.6-1.3-2.3-1.3-2.3-1.3 1.4-1.3 2.3Z" />
+                              </g>
+                            }
+                            @case ('storm') {
+                              <path class="weather-icon--cloud" d="M5 14.5h13a4 4 0 0 0 .2-8 5.5 5.5 0 0 0-10.6 1.3A3.4 3.4 0 0 0 5 14.5Z" />
+                              <path class="weather-icon--bolt" d="m13 13.5-3 4h3l-1 3 4-5h-3l1-2" />
+                            }
+                            @case ('snow') {
+                              <path class="weather-icon--cloud" d="M5 14h13a4 4 0 0 0 .2-8A5.5 5.5 0 0 0 7.6 7.3 3.4 3.4 0 0 0 5 14Z" />
+                              <g class="weather-icon--snow">
+                                <path d="M8 16v5m-2-3.5 4 2m0-2-4 2m10-3.5v5m-2-3.5 4 2m0-2-4 2" />
+                                <circle cx="8" cy="18.5" r=".8" />
+                                <circle cx="16" cy="18.5" r=".8" />
+                              </g>
+                            }
+                            @case ('fog') {
+                              <path class="weather-icon--fog" d="M4 8h15M3 12h17M5 16h14M7 20h10" />
+                            }
+                            @default {
+                              <path class="weather-icon--cloud" d="M5 17.5h13a4 4 0 0 0 .2-8 5.5 5.5 0 0 0-10.6 1.3A3.4 3.4 0 0 0 5 17.5Z" />
+                            }
+                          }
+                        </svg>
+                      </span>
+                      <span class="weather-day__temperatures">
+                        {{ displayTemperature(weather.daily.temperature_2m_min[i]) }}° /
+                        {{ displayTemperature(weather.daily.temperature_2m_max[i]) }}°C
+                      </span>
+                    </div>
+                    <small class="weather-day__condition">{{ conditionText }}</small>
+                    <small class="weather-day__metrics">
+                      <span>{{ weather.daily.precipitation_sum[i] }} mm</span>
+                      <span>{{ weather.daily.wind_speed_10m_max[i] }} km/h</span>
+                    </small>
                   </div>
                 }
               </div>
@@ -277,13 +480,15 @@ export class CatalogComponent implements OnInit {
     }
   </div>`,
 })
-export class DetailComponent implements OnInit {
+export class DetailComponent implements OnInit, OnDestroy {
   @ViewChild(AvailabilityCalendarComponent) calendar?: AvailabilityCalendarComponent;
+  @ViewChild('mapContainer') set mapContainer(element: ElementRef<HTMLElement> | undefined) {
+    if (element) void this.initializeMap(element.nativeElement);
+  }
   api = inject(Api);
   auth = inject(Auth);
   route = inject(ActivatedRoute);
   router = inject(Router);
-  sanitizer = inject(DomSanitizer);
   property?: Property;
   loading = true;
   busy = false;
@@ -295,7 +500,12 @@ export class DetailComponent implements OnInit {
   available: boolean | null = null;
   calendarReady = false;
   weather: any;
-  mapUrl: SafeResourceUrl | null = null;
+  mapStatus: 'loading' | 'ready' | 'unavailable' = 'loading';
+  private mapMarker?: { map: object | null };
+  private mapVersion = 0;
+  private removeMapFailureListener?: () => void;
+  private routeSubscription?: { unsubscribe(): void };
+  private propertyVersion = 0;
   money = money;
   get nights() {
     return this.from && this.to
@@ -311,27 +521,65 @@ export class DetailComponent implements OnInit {
       .div(100)
       .toFixed(2);
   }
-  async ngOnInit() {
+  ngOnInit() {
     const q = this.route.snapshot.queryParamMap;
     this.from = q.get('desde') || '';
     this.to = q.get('hasta') || '';
     this.guests = Number(q.get('huespedes') || 1);
+    this.routeSubscription = this.route.paramMap.subscribe((params) => {
+      void this.loadProperty(params.get('id'));
+    });
+  }
+  private async loadProperty(id: string | null) {
+    const version = ++this.propertyVersion;
+    this.mapVersion++;
+    this.removeMapFailureListener?.();
+    if (this.mapMarker) this.mapMarker.map = null;
+    this.mapMarker = undefined;
+    this.property = undefined;
+    this.available = null;
+    this.calendarReady = false;
+    this.mapStatus = 'loading';
+    this.loading = true;
+    this.error = '';
     try {
-      this.property = await this.api.request<Property>(
-        `/properties/${this.route.snapshot.paramMap.get('id')}`,
-      );
-      if (this.auth.mapsKey) {
-        const p = this.property;
-        this.mapUrl = this.sanitizer.bypassSecurityTrustResourceUrl(
-          `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(this.auth.mapsKey)}&q=${encodeURIComponent(p.latitud + ',' + p.longitud)}`,
-        );
-      }
+      const property = await this.api.request<Property>(`/properties/${id}`);
+      if (version !== this.propertyVersion) return;
+      this.property = property;
       if (this.from && this.to && this.nights >= 1) await this.availability();
     } catch (e) {
-      this.error = message(e);
+      if (version === this.propertyVersion) this.error = message(e);
     } finally {
-      this.loading = false;
+      if (version === this.propertyVersion) this.loading = false;
     }
+  }
+  async initializeMap(element: HTMLElement) {
+    const version = ++this.mapVersion;
+    if (this.mapMarker) this.mapMarker.map = null;
+    this.mapMarker = undefined;
+    const position = coordinates(this.property?.latitud, this.property?.longitud);
+    if (!position || !this.auth.mapsJavascriptKey) { this.mapStatus = 'unavailable'; return; }
+    this.removeMapFailureListener?.();
+    this.removeMapFailureListener = onMapFailure(() => {
+      this.mapVersion++;
+      if (this.mapMarker) this.mapMarker.map = null;
+      this.mapStatus = 'unavailable';
+    });
+    try {
+      const marker = await createPropertyMap(element, position, this.auth.mapsJavascriptKey);
+      if (version !== this.mapVersion) { marker.map = null; return; }
+      this.mapMarker = marker;
+      this.mapStatus = 'ready';
+    } catch {
+      if (version === this.mapVersion) this.mapStatus = 'unavailable';
+    }
+  }
+  ngOnDestroy() {
+    this.propertyVersion++;
+    this.routeSubscription?.unsubscribe();
+    this.mapVersion++;
+    this.removeMapFailureListener?.();
+    if (this.mapMarker) this.mapMarker.map = null;
   }
   resetAvailability() {
     this.available = null;
@@ -416,5 +664,49 @@ export class DetailComponent implements OnInit {
               : code <= 82
                 ? 'Chaparrones'
                 : 'Tormentas';
+  }
+  // Normaliza el texto visible para elegir una familia de ícono y tinte.
+  weatherConditionFamily(text: string) {
+    const normalized = text
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase('es-AR');
+    if (normalized.includes('despejado') || normalized.includes('soleado')) return 'sunny';
+    if (normalized.includes('parcialmente nublado')) return 'partly-cloudy';
+    if (normalized.includes('tormenta')) return 'storm';
+    if (normalized.includes('lluvia') || normalized.includes('chaparron') || normalized.includes('llovizna')) return 'rain';
+    if (normalized.includes('nieve')) return 'snow';
+    if (normalized.includes('niebla')) return 'fog';
+    if (normalized.includes('nublado')) return 'cloudy';
+    return 'neutral';
+  }
+  // Redondea solo para mostrar y evita el resultado "-0".
+  displayTemperature(value: number) {
+    const rounded = Math.round(value);
+    return Object.is(rounded, -0) ? 0 : rounded;
+  }
+  // Formatea fechas completas en horario local y no inventa año para MM-DD.
+  weatherDate(value: string) {
+    const parts = value.split('-');
+    const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    if (parts.length === 2 && parts.every((part) => /^\d+$/.test(part))) {
+      const month = Number(parts[0]);
+      const day = Number(parts[1]);
+      return month >= 1 && month <= 12 && day >= 1 && day <= 31 ? `${day} ${months[month - 1]}` : value;
+    }
+    if (parts.length === 3 && parts.every((part) => /^\d+$/.test(part))) {
+      const [year, month, day] = parts.map(Number);
+      const localDate = new Date(year, month - 1, day, 12);
+      if (
+        month < 1 || month > 12 || day < 1 ||
+        localDate.getFullYear() !== year || localDate.getMonth() !== month - 1 || localDate.getDate() !== day
+      ) return value;
+      return new Intl.DateTimeFormat('es-AR', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      }).format(localDate).replace(',', '');
+    }
+    return value;
   }
 }

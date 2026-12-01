@@ -1,6 +1,6 @@
 import { Component, inject, OnInit, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink, ActivatedRoute } from '@angular/router';
+import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { Api, Auth, Page, message, money, dateLabel } from './core';
 import { StatusComponent } from './shared';
 type ReservationSummary = {
@@ -158,7 +158,7 @@ export class ReservationsComponent implements OnInit {
         @if (r.estado === 'CONFIRMADA') {
           <div class="notice success">{{ admin ? 'El pago fue aprobado. La reserva está confirmada.' : 'El pago fue aprobado. Tu reserva está confirmada.' }}</div>
         }
-        <button class="text-button" (click)="load()" [disabled]="busy">
+        <button class="text-button" (click)="admin ? load() : syncPayment()" [disabled]="busy">
           Actualizar estado del pago
         </button>
         <h3>Pagos</h3>
@@ -167,7 +167,7 @@ export class ReservationsComponent implements OnInit {
         }
         @for (p of r.pagos; track p.id) {
           <p>
-            {{ date(p.fecha) }} · {{ money(p.monto) }} · <strong>{{ p.estado }}</strong>
+            {{ date(p.fecha) }} · {{ money(p.monto) }} · <strong class="badge" [attr.data-state]="p.estado">{{ p.estado }}</strong>
           </p>
         }
         @if (r.cancelacion) {
@@ -216,6 +216,7 @@ export class ReservationDetailComponent implements OnInit, OnDestroy {
   api = inject(Api);
   auth = inject(Auth);
   route = inject(ActivatedRoute);
+  router = inject(Router);
   id = Number(this.route.snapshot.paramMap.get('id'));
   admin = this.auth.user()?.role === 'ADMINISTRADOR';
   r: any;
@@ -225,6 +226,7 @@ export class ReservationDetailComponent implements OnInit, OnDestroy {
   success = '';
   reason = '';
   exceptional = false;
+  paymentId?: string;
   remaining = 0;
   timer?: ReturnType<typeof setInterval>;
   money = money;
@@ -234,6 +236,14 @@ export class ReservationDetailComponent implements OnInit, OnDestroy {
   }
   async ngOnInit() {
     await this.load();
+    const params = this.route.snapshot.queryParamMap;
+    const returnedId = params.get('payment_id');
+    const validReturnedId = returnedId && /^\d{1,30}$/.test(returnedId) ? returnedId : undefined;
+    if (validReturnedId) this.paymentId = validReturnedId;
+    if (!this.admin && (validReturnedId || params.get('pago') === 'success')) {
+      await this.router.navigate([], { relativeTo: this.route, queryParams: { pago: null, payment_id: null, collection_id: null, collection_status: null, status: null, external_reference: null, payment_type: null, merchant_order_id: null, preference_id: null, site_id: null, processing_mode: null, merchant_account_id: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      await this.syncPayment();
+    }
     this.timer = setInterval(() => this.tick(), 1000);
   }
   ngOnDestroy() {
@@ -253,6 +263,21 @@ export class ReservationDetailComponent implements OnInit, OnDestroy {
       this.error = message(e);
     } finally {
       this.loading = false;
+    }
+  }
+  async syncPayment() {
+    if (this.busy) return;
+    this.busy = true;
+    this.error = '';
+    this.success = '';
+    try {
+      const result = await this.api.request(`/reservations/${this.id}/payment/sync`, 'POST', this.paymentId ? { paymentId: this.paymentId } : undefined);
+      await this.load();
+      if (!this.error) this.success = result.found ? 'Estado del pago actualizado.' : 'Todavía no se encontró un pago.';
+    } catch (e) {
+      this.error = message(e);
+    } finally {
+      this.busy = false;
     }
   }
   async pay() {
