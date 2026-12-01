@@ -378,6 +378,13 @@ const periods = [
   { fecha_desde: '2026-10-10', fecha_hasta: '2026-10-13', tipo: 'RESERVADA' },
   { fecha_desde: '2026-10-18', fecha_hasta: '2026-10-20', tipo: 'BLOQUEADA' },
 ];
+test('detalle administrativo muestra la modalidad guardada y contempla historial desconocido', () => {
+  const h = reservationHarness();
+  assert.match(h.template, /@if \(admin\)/);
+  assert.match(h.template, /r\.tipo_cobro_aplicado === 'POR_NOCHE' \? 'Por noche'/);
+  assert.match(h.template, /r\.tipo_cobro_aplicado === 'POR_PERSONA' \? 'Por persona y noche' : 'No registrada'/);
+  assert.doesNotMatch(h.template, /r\.propiedad\.tipo_cobro/);
+});
 test('botón de pago bloquea duplicados y muestra la reserva recargada', async () => {
   const h = reservationHarness();
   assert.match(h.template, /\(click\)="admin \? load\(\) : syncPayment\(\)" \[disabled\]="busy"/);
