@@ -297,7 +297,7 @@ export class CatalogComponent implements OnInit {
     @if (property; as p) {
       <div class="detail-heading">
         <div>
-          <span class="eyebrow">{{ p.tipo }} · {{ p.capacidad }} HUÉSPEDES</span>
+          <span class="eyebrow">{{ propertyTypeLabel(p.tipo) }} · {{ p.capacidad }} HUÉSPEDES</span>
           <h1>{{ p.nombre }}</h1>
           <p class="muted">⌖ {{ p.direccion }}</p>
         </div>
@@ -329,29 +329,15 @@ export class CatalogComponent implements OnInit {
             </p>
             <p class="muted small">Podés reservar con hasta {{ p.limite_meses_reserva }} meses de anticipación.</p>
           </section>
-          <section class="detail-section map-section">
+                    <section class="detail-section map-section">
             <h2>Por acá vas a estar</h2>
             <p>{{ p.direccion }}</p>
-
-            @if (mapUrl) {
-              <!-- Marco visual del mapa; el iframe conserva su configuración. -->
-              <div class="property-map-frame">
-                <iframe
-                  title="Ubicación de la propiedad en Google Maps"
-                  [src]="mapUrl"
-                  width="100%"
-                  height="310"
-                  loading="lazy"
-                  referrerpolicy="no-referrer-when-downgrade"
-                  (error)="mapUrl = null"
-                ></iframe>
-              </div>
-
             @if (mapStatus !== 'unavailable') {
-              <!-- Marco visual del mapa -->
-              <div class="property-map-frame">
               <div #mapContainer class="property-map" role="region" aria-label="Ubicación de la propiedad en Google Maps"></div>
-              </div>
+            } @else {
+              <p class="notice">
+                El mapa no está disponible. Podés consultar la dirección indicada arriba.
+              </p>
             }
           </section>
           <section class="detail-section weather-section">
@@ -514,6 +500,9 @@ export class DetailComponent implements OnInit, OnDestroy {
   private removeMapFailureListener?: () => void;
   private routeSubscription?: { unsubscribe(): void };
   private propertyVersion = 0;
+  propertyTypeLabel(type: string) {
+    return type ? type.charAt(0).toUpperCase() + type.slice(1).toLowerCase() : '';
+  }
   money = money;
   get nights() {
     return this.from && this.to

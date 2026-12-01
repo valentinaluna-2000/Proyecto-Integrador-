@@ -981,7 +981,8 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
     return this.data['hora_checkin'] >= '12:00' ? '00:00' : this.data['hora_checkin'];
   }
   openTimePicker(event: MouseEvent) {
-    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    event.stopPropagation();
     const input = (event.currentTarget as HTMLLabelElement).querySelector<HTMLInputElement>('input[type="time"]');
     if (!input) return;
     const picker = input as HTMLInputElement & { showPicker?: () => void };
@@ -990,7 +991,7 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
         picker.showPicker();
         return;
       } catch {
-        // El navegador puede bloquear showPicker; el input conserva su foco nativo.
+        // Keep the native control focused when the browser blocks the picker.
       }
     }
     input.focus();
