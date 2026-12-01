@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ViewChild } from '@angular/core';
+import { Component, HostListener, inject, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -18,16 +18,20 @@ import { AvailabilityCalendarComponent } from './calendar';
         <span class="muted">{{ total }} alojamientos encontrados</span>
       </div>
       <form class="search-panel" (ngSubmit)="search()">
-        <label class="wide"
-          >¿A dónde vamos?<select name="ubicacion" [(ngModel)]="filters.ubicacion">
-            <option value="">Todas las ubicaciones</option>
-            @if (filters.ubicacion && !hasLocation(filters.ubicacion)) {
-              <option [value]="filters.ubicacion">{{ filters.ubicacion }}</option>
+        <label class="wide location-field"
+          >¿A dónde vamos?<div class="location-autocomplete">
+            <input name="ubicacion" [(ngModel)]="filters.ubicacion" placeholder="Escribí una ubicación" role="combobox" aria-autocomplete="list" aria-controls="catalog-location-options" [attr.aria-expanded]="locationOpen && locationSuggestions.length > 0" [attr.aria-activedescendant]="activeLocationIndex >= 0 ? 'catalog-location-option-' + activeLocationIndex : null" (focus)="openLocationSuggestions()" (input)="onLocationInput()" (keydown)="onLocationKeydown($event)" />
+            @if (filters.ubicacion) {
+              <button type="button" class="location-clear" aria-label="Limpiar ubicación" (mousedown)="$event.preventDefault()" (click)="clearLocation()">×</button>
             }
-            @for (ubicacion of ubicaciones; track ubicacion) {
-              <option [value]="ubicacion">{{ ubicacion }}</option>
+            @if (locationOpen && locationSuggestions.length) {
+              <div id="catalog-location-options" class="location-suggestions" role="listbox">
+                @for (ubicacion of locationSuggestions; track ubicacion; let i = $index) {
+                  <button type="button" role="option" [id]="'catalog-location-option-' + i" [attr.aria-selected]="activeLocationIndex === i" [class.is-active]="activeLocationIndex === i" (mousedown)="$event.preventDefault()" (click)="selectLocation(ubicacion)">{{ ubicacion }}</button>
+                }
+              </div>
             }
-          </select></label
+          </div></label
         ><label>Ingreso<input name="desde" type="date" [(ngModel)]="filters.fecha_desde" /></label
         ><label>Egreso<input name="hasta" type="date" [(ngModel)]="filters.fecha_hasta" /></label
         ><label
@@ -114,6 +118,66 @@ export class CatalogComponent implements OnInit {
   error = '';
   ubicaciones: string[] = [];
   filters: Record<string, any> = { ubicacion: '', mascotas: '', menores: '' };
+  locationOpen = false;
+  activeLocationIndex = -1;
+  get locationSuggestions() {
+    const query = this.normalizeLocation(String(this.filters.ubicacion || ''));
+    return this.ubicaciones
+      .filter((location) => !query || this.normalizeLocation(location).includes(query))
+      .slice(0, 8);
+  }
+  // Compara ubicaciones ignorando mayúsculas, tildes y espacios repetidos.
+  private normalizeLocation(value: string) {
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-AR').trim().replace(/\s+/g, ' ');
+  }
+  openLocationSuggestions() {
+    this.locationOpen = true;
+  }
+  onLocationInput() {
+    this.locationOpen = true;
+    this.activeLocationIndex = -1;
+  }
+  clearLocation() {
+    this.filters.ubicacion = '';
+    this.locationOpen = true;
+    this.activeLocationIndex = -1;
+  }
+  selectLocation(location: string) {
+    this.filters.ubicacion = location;
+    this.locationOpen = false;
+    this.activeLocationIndex = -1;
+  }
+  onLocationKeydown(event: KeyboardEvent) {
+    const count = this.locationSuggestions.length;
+    if (event.key === 'Escape') {
+      this.locationOpen = false;
+      this.activeLocationIndex = -1;
+    } else if (event.key === 'ArrowDown' && count) {
+      event.preventDefault();
+      this.locationOpen = true;
+      this.activeLocationIndex = (this.activeLocationIndex + 1) % count;
+    } else if (event.key === 'ArrowUp' && count) {
+      event.preventDefault();
+      this.locationOpen = true;
+      this.activeLocationIndex = this.activeLocationIndex <= 0 ? count - 1 : this.activeLocationIndex - 1;
+    } else if (event.key === 'Enter' && this.locationOpen && this.activeLocationIndex >= 0) {
+      event.preventDefault();
+      this.selectLocation(this.locationSuggestions[this.activeLocationIndex]);
+    }
+  }
+  @HostListener('document:click', ['$event'])
+  closeLocationSuggestionsOutside(event: MouseEvent) {
+    if (event.target instanceof Element && event.target.closest('.location-autocomplete')) return;
+    this.locationOpen = false;
+    this.activeLocationIndex = -1;
+  }
+  private locationForSearch() {
+    const query = String(this.filters.ubicacion || '');
+    if (!query.trim()) return '';
+    const normalized = this.normalizeLocation(query);
+    const matches = this.ubicaciones.filter((location) => this.normalizeLocation(location).includes(normalized));
+    return matches.length === 1 ? matches[0] : query;
+  }
   precioMinDisplay = '';
   precioMaxDisplay = '';
   formatPriceInput(event: Event, key: 'precio_min' | 'precio_max') {
@@ -162,7 +226,7 @@ export class CatalogComponent implements OnInit {
         const location = property.direccion.trim().replace(/\s+/g, ' ');
         // Evita mostrar domicilios que incluyan números de calle.
         if (!location || /\d/.test(location)) continue;
-        const key = location.toLocaleLowerCase('es-AR');
+        const key = this.normalizeLocation(location);
         if (!unique.has(key)) unique.set(key, location);
       }
       this.ubicaciones = [...unique.values()].sort((a, b) => a.localeCompare(b, 'es-AR'));
@@ -171,14 +235,9 @@ export class CatalogComponent implements OnInit {
       this.ubicaciones = [];
     }
   }
-  hasLocation(value: string) {
-    const normalized = value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es-AR');
-    return this.ubicaciones.some(
-      (location) => location.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es-AR') === normalized,
-    );
-  }
   async search() {
     this.page = 1;
+    this.filters.ubicacion = this.locationForSearch();
     await this.loadPage();
   }
   async loadPage(page = this.page) {
@@ -244,40 +303,96 @@ export class CatalogComponent implements OnInit {
             </p>
             <p class="muted small">Podés reservar con hasta {{ p.limite_meses_reserva }} meses de anticipación.</p>
           </section>
-          <section class="detail-section">
+          <section class="detail-section map-section">
             <h2>Por acá vas a estar</h2>
             <p>{{ p.direccion }}</p>
             @if (mapUrl) {
-              <iframe
-                title="Ubicación de la propiedad en Google Maps"
-                [src]="mapUrl"
-                width="100%"
-                height="310"
-                loading="lazy"
-                referrerpolicy="no-referrer-when-downgrade"
-                (error)="mapUrl = null"
-              ></iframe>
+              <!-- Marco visual del mapa; el iframe conserva su configuración. -->
+              <div class="property-map-frame">
+                <iframe
+                  title="Ubicación de la propiedad en Google Maps"
+                  [src]="mapUrl"
+                  width="100%"
+                  height="310"
+                  loading="lazy"
+                  referrerpolicy="no-referrer-when-downgrade"
+                  (error)="mapUrl = null"
+                ></iframe>
+              </div>
             } @else {
               <p class="notice">
                 El mapa no está disponible. Podés consultar la dirección indicada arriba.
               </p>
             }
           </section>
-          <section class="detail-section">
+          <section class="detail-section weather-section">
             <h2>El clima durante tu estadía</h2>
             @if (weather?.disponible) {
               <div class="weather-days">
                 @for (day of weather.daily.time; track day; let i = $index) {
-                  <div>
-                    <b>{{ day.slice(5) }}</b
-                    ><span
-                      >{{ weather.daily.temperature_2m_min[i] }}° /
-                      {{ weather.daily.temperature_2m_max[i] }}°</span
-                    ><small>{{ condition(weather.daily.weather_code[i]) }}</small
-                    ><small
-                      >{{ weather.daily.precipitation_sum[i] }} mm ·
-                      {{ weather.daily.wind_speed_10m_max[i] }} km/h</small
-                    >
+                  @let conditionText = condition(weather.daily.weather_code[i]);
+                  @let conditionFamily = weatherConditionFamily(conditionText);
+                  <div class="weather-day">
+                    <b>{{ weatherDate(day) }}</b>
+                    <div class="weather-day__main">
+                      <span class="weather-day__icon-wrap" aria-hidden="true">
+                        <svg class="weather-day__icon" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true" focusable="false">
+                          @switch (conditionFamily) {
+                            @case ('sunny') {
+                              <g class="weather-icon--sun">
+                                <circle cx="12" cy="12" r="3.5" />
+                                <path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2.5 12h2m15 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+                              </g>
+                            }
+                            @case ('partly-cloudy') {
+                              <g class="weather-icon--sun">
+                                <circle cx="16" cy="7.5" r="2.7" />
+                                <path d="M16 2.5v1.2m0 7.6v1.2m5-5h-1.2m-7.6 0H11m8.5-3.5-.9.9m-5.2 5.2-.9.9" />
+                              </g>
+                              <path class="weather-icon--cloud" d="M5 18.5h11a3.5 3.5 0 0 0 .2-7 4.8 4.8 0 0 0-9.2 1.2A2.9 2.9 0 0 0 5 18.5Z" />
+                            }
+                            @case ('cloudy') {
+                              <path class="weather-icon--cloud" d="M5 18.5h13a4 4 0 0 0 .2-8 5.5 5.5 0 0 0-10.6 1.3A3.4 3.4 0 0 0 5 18.5Z" />
+                            }
+                            @case ('rain') {
+                              <path class="weather-icon--cloud" d="M5 15.5h13a4 4 0 0 0 .2-8 5.5 5.5 0 0 0-10.6 1.3A3.4 3.4 0 0 0 5 15.5Z" />
+                              <g class="weather-icon--rain">
+                                <path d="M6.8 17.1c0 .9.6 1.6 1.3 1.6s1.3-.7 1.3-1.6-1.3-2.3-1.3-2.3-1.3 1.4-1.3 2.3Z" />
+                                <path d="M12 18.1c0 .9.6 1.6 1.3 1.6s1.3-.7 1.3-1.6-1.3-2.3-1.3-2.3-1.3 1.4-1.3 2.3Z" />
+                                <path d="M17.2 17.1c0 .9.6 1.6 1.3 1.6s1.3-.7 1.3-1.6-1.3-2.3-1.3-2.3-1.3 1.4-1.3 2.3Z" />
+                              </g>
+                            }
+                            @case ('storm') {
+                              <path class="weather-icon--cloud" d="M5 14.5h13a4 4 0 0 0 .2-8 5.5 5.5 0 0 0-10.6 1.3A3.4 3.4 0 0 0 5 14.5Z" />
+                              <path class="weather-icon--bolt" d="m13 13.5-3 4h3l-1 3 4-5h-3l1-2" />
+                            }
+                            @case ('snow') {
+                              <path class="weather-icon--cloud" d="M5 14h13a4 4 0 0 0 .2-8A5.5 5.5 0 0 0 7.6 7.3 3.4 3.4 0 0 0 5 14Z" />
+                              <g class="weather-icon--snow">
+                                <path d="M8 16v5m-2-3.5 4 2m0-2-4 2m10-3.5v5m-2-3.5 4 2m0-2-4 2" />
+                                <circle cx="8" cy="18.5" r=".8" />
+                                <circle cx="16" cy="18.5" r=".8" />
+                              </g>
+                            }
+                            @case ('fog') {
+                              <path class="weather-icon--fog" d="M4 8h15M3 12h17M5 16h14M7 20h10" />
+                            }
+                            @default {
+                              <path class="weather-icon--cloud" d="M5 17.5h13a4 4 0 0 0 .2-8 5.5 5.5 0 0 0-10.6 1.3A3.4 3.4 0 0 0 5 17.5Z" />
+                            }
+                          }
+                        </svg>
+                      </span>
+                      <span class="weather-day__temperatures">
+                        {{ displayTemperature(weather.daily.temperature_2m_min[i]) }}° /
+                        {{ displayTemperature(weather.daily.temperature_2m_max[i]) }}°C
+                      </span>
+                    </div>
+                    <small class="weather-day__condition">{{ conditionText }}</small>
+                    <small class="weather-day__metrics">
+                      <span>{{ weather.daily.precipitation_sum[i] }} mm</span>
+                      <span>{{ weather.daily.wind_speed_10m_max[i] }} km/h</span>
+                    </small>
                   </div>
                 }
               </div>
@@ -483,5 +598,49 @@ export class DetailComponent implements OnInit {
               : code <= 82
                 ? 'Chaparrones'
                 : 'Tormentas';
+  }
+  // Normaliza el texto visible para elegir una familia de ícono y tinte.
+  weatherConditionFamily(text: string) {
+    const normalized = text
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase('es-AR');
+    if (normalized.includes('despejado') || normalized.includes('soleado')) return 'sunny';
+    if (normalized.includes('parcialmente nublado')) return 'partly-cloudy';
+    if (normalized.includes('tormenta')) return 'storm';
+    if (normalized.includes('lluvia') || normalized.includes('chaparron') || normalized.includes('llovizna')) return 'rain';
+    if (normalized.includes('nieve')) return 'snow';
+    if (normalized.includes('niebla')) return 'fog';
+    if (normalized.includes('nublado')) return 'cloudy';
+    return 'neutral';
+  }
+  // Redondea solo para mostrar y evita el resultado "-0".
+  displayTemperature(value: number) {
+    const rounded = Math.round(value);
+    return Object.is(rounded, -0) ? 0 : rounded;
+  }
+  // Formatea fechas completas en horario local y no inventa año para MM-DD.
+  weatherDate(value: string) {
+    const parts = value.split('-');
+    const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    if (parts.length === 2 && parts.every((part) => /^\d+$/.test(part))) {
+      const month = Number(parts[0]);
+      const day = Number(parts[1]);
+      return month >= 1 && month <= 12 && day >= 1 && day <= 31 ? `${day} ${months[month - 1]}` : value;
+    }
+    if (parts.length === 3 && parts.every((part) => /^\d+$/.test(part))) {
+      const [year, month, day] = parts.map(Number);
+      const localDate = new Date(year, month - 1, day, 12);
+      if (
+        month < 1 || month > 12 || day < 1 ||
+        localDate.getFullYear() !== year || localDate.getMonth() !== month - 1 || localDate.getDate() !== day
+      ) return value;
+      return new Intl.DateTimeFormat('es-AR', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      }).format(localDate).replace(',', '');
+    }
+    return value;
   }
 }

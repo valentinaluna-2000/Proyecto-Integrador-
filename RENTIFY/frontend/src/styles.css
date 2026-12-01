@@ -38,6 +38,12 @@
   --color-status-blocked-surface: #e9eeeb;
   --color-status-cancelled: #963e45;
   --color-status-cancelled-surface: #f8e9e8;
+  --rentify-lemon: #F5FBDA;
+  --weather-sun-fill: var(--rentify-accent);
+  --weather-amber-stroke: #8B5E12;
+  --weather-sky-fill: #C9EAF4;
+  --weather-blue-stroke: #28677D;
+  --weather-fog-stroke: #647C85;
   --font-heading: 'Manrope', Arial, sans-serif;
   --font-display: 'Lora', Georgia, serif;
   --font-body: 'Manrope', Arial, sans-serif;
@@ -462,6 +468,74 @@ header nav a.active {
   flex: 1;
   min-width: 110px;
   margin: 0;
+}
+/* Mantiene el autocompletado sobre el formulario y usable en pantallas angostas. */
+.location-field:focus-within {
+  position: relative;
+  z-index: 20;
+}
+.location-autocomplete {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.location-autocomplete input {
+  padding-right: 42px;
+}
+.location-autocomplete .location-clear {
+  position: absolute;
+  top: calc(50% + 3.5px);
+  right: 7px;
+  display: grid;
+  width: 30px;
+  min-height: 30px;
+  height: 30px;
+  padding: 0;
+  place-items: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-secondary);
+  box-shadow: none;
+}
+.location-autocomplete .location-clear:hover {
+  background: var(--surface-secondary);
+  color: var(--ink);
+}
+.location-suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: 30;
+  display: block;
+  max-height: min(240px, 40vh);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-hover);
+}
+.location-suggestions button {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  height: auto;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  box-shadow: none;
+  font: inherit;
+}
+.location-suggestions button:hover,
+.location-suggestions button.is-active {
+  background: var(--surface-secondary);
+  color: var(--rentify-primary);
 }
 .search-panel button {
   height: 48px;
@@ -2424,6 +2498,8 @@ footer strong {
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
+/* Eleva el buscador enfocado sin cubrir el encabezado. */
+.guest-quick-search:focus-within { z-index: 1; }
 .guest-quick-search h2 { margin-top: 8px; }
 .guest-quick-search .search-panel {
   display: grid;
@@ -2540,6 +2616,10 @@ footer strong {
   padding: 20px;
   box-shadow: var(--shadow-card);
 }
+.catalog-page .search-panel:focus-within {
+  position: relative;
+  z-index: 1;
+}
 .catalog-page .search-panel label { min-width: 0; }
 .catalog-page .filter-details { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 10px; }
 .catalog-page .filter-details summary { min-height: 36px; color: var(--rentify-primary); font-weight: 700; }
@@ -2590,7 +2670,159 @@ footer strong {
 .property-detail-page .unavailable { padding: 10px 12px; border-radius: var(--radius-sm); }
 .property-detail-page .available { background: var(--color-success-surface); }
 .property-detail-page .unavailable { background: var(--color-error-surface); }
-.property-detail-page .weather-days > div { border: 1px solid var(--line); }
+/* Tarjetas legibles para el pronóstico y el mapa en el detalle. */
+.property-detail-page .weather-section {
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-secondary);
+  box-shadow: var(--shadow-card);
+}
+.property-detail-page .weather-section h2,
+.property-detail-page .map-section h2 {
+  position: relative;
+  width: fit-content;
+  margin-bottom: 18px;
+  padding-bottom: 9px;
+}
+.property-detail-page .weather-section h2::after,
+.property-detail-page .map-section h2::after {
+  display: block;
+  width: 44px;
+  height: 3px;
+  margin-top: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--rentify-accent);
+  content: "";
+}
+.property-detail-page .weather-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+  gap: 12px;
+  overflow: visible;
+}
+.property-detail-page .weather-days > div {
+  container-name: weather-card;
+  container-type: inline-size;
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1.5px solid var(--rentify-accent);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.property-detail-page .weather-day__main {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+}
+.property-detail-page .weather-day__icon-wrap {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-secondary);
+}
+.property-detail-page .weather-day__icon { display: block; width: 25px; height: 25px; }
+.property-detail-page .weather-icon--sun {
+  fill: var(--weather-sun-fill);
+  stroke: var(--weather-amber-stroke);
+}
+.property-detail-page .weather-icon--cloud {
+  fill: var(--weather-sky-fill);
+  stroke: var(--weather-blue-stroke);
+}
+.property-detail-page .weather-icon--rain {
+  fill: var(--weather-sky-fill);
+  stroke: var(--weather-blue-stroke);
+}
+.property-detail-page .weather-icon--bolt {
+  fill: var(--weather-sun-fill);
+  stroke: var(--weather-amber-stroke);
+  stroke-width: 2px;
+}
+.property-detail-page .weather-icon--snow {
+  fill: var(--weather-sky-fill);
+  stroke: var(--weather-blue-stroke);
+}
+.property-detail-page .weather-icon--fog {
+  fill: none;
+  stroke: var(--weather-fog-stroke);
+}
+.property-detail-page .weather-days > div > b {
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.property-detail-page .weather-day__temperatures {
+  margin: 0;
+  color: var(--rentify-primary);
+  font-size: clamp(14px, 1.35vw, 18px);
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.property-detail-page .weather-days > div > small {
+  margin: 0;
+  color: var(--text-primary);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.property-detail-page .weather-days > div > small:first-of-type {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.property-detail-page .weather-day__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: var(--text-primary);
+}
+.property-detail-page .weather-day__metrics > span {
+  display: inline-block;
+  margin: 0;
+  white-space: nowrap;
+}
+@container weather-card (max-width: 250px) {
+  .property-detail-page .weather-day__main {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+.property-detail-page .map-section > p:not(.notice) {
+  margin: 0 0 14px;
+  color: var(--text-secondary);
+}
+.property-detail-page .property-map-frame {
+  width: 100%;
+  height: clamp(240px, 30vw, 360px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-top: 2px solid color-mix(in srgb, var(--rentify-accent) 55%, var(--line));
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+.property-detail-page .map-section .notice {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--rentify-accent);
+  background: var(--rentify-lemon);
+  color: var(--text-primary);
+}
+.property-detail-page .property-map-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+}
 .availability-calendar { border-color: var(--line); border-radius: var(--radius-md); }
 .calendar-header { gap: 10px; }
 .calendar-day,
@@ -2715,6 +2947,8 @@ footer strong {
   .property-detail-page .gallery { height: 300px; margin-top: 18px; margin-bottom: 28px; }
   .property-detail-page .gallery img { min-width: 84%; }
   .property-detail-page .detail-layout { grid-template-columns: minmax(0, 1fr); }
+  .property-detail-page .weather-days { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .property-detail-page .property-map-frame { height: clamp(220px, 62vw, 320px); }
   .property-detail-page .booking-card { position: static; grid-row: 1; margin-bottom: 22px; }
   .reservations-page .reservation-row { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; padding: 16px; }
   .reservations-page .reservation-icon { width: 42px; height: 42px; line-height: 42px; font-size: 22px; }
@@ -2762,6 +2996,12 @@ footer strong {
   .guest-benefits .benefits { grid-template-columns: minmax(0, 1fr); }
   .guest-benefits { margin-right: 5%; margin-left: 5%; }
   .property-detail-page .gallery { height: 250px; }
+  .property-detail-page .weather-section { padding: 18px; }
+  .property-detail-page .weather-days { grid-template-columns: minmax(0, 1fr); }
+  .property-detail-page .weather-day__main { gap: 10px; }
+  .property-detail-page .weather-day__icon-wrap { width: 38px; height: 38px; flex-basis: 38px; }
+  .property-detail-page .weather-day__icon { width: 24px; height: 24px; }
+  .property-detail-page .property-map-frame { height: 230px; }
   .property-detail-page .booking-card { padding: 20px; }
   .property-detail-page .calendar-header { align-items: start; flex-direction: column; }
   .property-detail-page .calendar-nav { width: 100%; justify-content: space-between; }
