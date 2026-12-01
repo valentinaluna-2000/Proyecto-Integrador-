@@ -799,12 +799,14 @@ export class AdminPropertiesComponent implements OnInit {
             >
           </div>
           <h3>Precio y disponibilidad</h3>
-          <fieldset>
-            <legend>Modalidad de cobro</legend>
-            <label class="checkbox"><input type="radio" name="tipo_cobro" [(ngModel)]="data.tipo_cobro" value="POR_NOCHE" required /> Por noche</label>
-            <label class="checkbox"><input type="radio" name="tipo_cobro" [(ngModel)]="data.tipo_cobro" value="POR_PERSONA" required /> Por persona y noche</label>
-          </fieldset>
           <div class="form-grid">
+            <fieldset class="charge-type">
+              <legend>Modalidad de cobro</legend>
+              <div class="input-affix charge-type__options">
+                <label class="checkbox"><input type="radio" name="tipo_cobro" [(ngModel)]="data.tipo_cobro" value="POR_NOCHE" required /> Por noche</label>
+                <label class="checkbox"><input type="radio" name="tipo_cobro" [(ngModel)]="data.tipo_cobro" value="POR_PERSONA" required /> Por persona y noche</label>
+              </div>
+            </fieldset>
             <label>{{ data.tipo_cobro === 'POR_PERSONA' ? 'Precio por persona y noche (ARS)' : 'Precio por noche (ARS)' }}
               <span class="input-affix">
                 <span aria-hidden="true">$</span>
