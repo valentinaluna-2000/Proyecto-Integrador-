@@ -7,8 +7,8 @@ import { monthDays } from './calendar-domain';
   template: `<div class="simple-date-picker" #root>
     <label class="simple-date-field">
       <span>{{ etiquetaAccesible }}</span>
-      <button #trigger type="button" class="simple-date-trigger" [class.is-active]="open" [class.has-value]="!!valor" aria-haspopup="dialog" [attr.aria-expanded]="open" [attr.aria-label]="etiquetaAccesible + (valor ? ': ' + formatDate(valor) : ': Agregar fecha')" (click)="toggle($event)">
-        {{ valor ? formatDate(valor) : 'Agregar fecha' }}
+      <button #trigger type="button" class="simple-date-trigger" [class.is-active]="open" [class.has-value]="!!valor" aria-haspopup="dialog" [attr.aria-expanded]="open" [attr.aria-label]="etiquetaAccesible + (valor ? ': ' + formatDate(valor, mostrarAnio) : ': Agregar fecha')" (click)="toggle($event)">
+        {{ valor ? formatDate(valor, mostrarAnio) : 'Agregar fecha' }}
       </button>
     </label>
     @if (open) {
@@ -35,6 +35,7 @@ export class SimpleDatePickerComponent implements OnChanges {
   @Input() min = '';
   @Input() etiquetaAccesible = '';
   @Input() mesInicial = '';
+  @Input() mostrarAnio = false;
   @Output() fechaElegida = new EventEmitter<string>();
   @ViewChild('root') root?: ElementRef<HTMLElement>;
   @ViewChild('trigger') trigger?: ElementRef<HTMLButtonElement>;
@@ -113,10 +114,12 @@ export class SimpleDatePickerComponent implements OnChanges {
     const next = this.localDateString(new Date(year, month - 1 + delta, 1, 12)).slice(0, 7);
     return next >= (this.min || this.today).slice(0, 7);
   }
-  formatDate(value: string) {
+  formatDate(value: string, includeYear = false) {
     const [year, month, day] = value.split('-').map(Number);
-    return new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric', month: 'short' })
-      .format(new Date(year, month - 1, day, 12)).replace(',', '');
+    const formatted = new Intl.DateTimeFormat('es-AR', {
+      weekday: 'short', day: 'numeric', month: 'short', year: includeYear ? 'numeric' : undefined,
+    }).format(new Date(year, month - 1, day, 12)).replace(',', '');
+    return includeYear ? formatted.replace(/ de (\d{4})$/, ' $1') : formatted;
   }
   dayLabel(day: string) {
     const formatted = this.formatDate(day);

@@ -6,9 +6,10 @@ import Decimal from 'decimal.js';
 import { Api, Auth, Page, Property, message, money } from './core';
 import { PropertyCardComponent, StatusComponent } from './shared';
 import { AvailabilityCalendarComponent } from './calendar';
+import { SimpleDatePickerComponent } from './simple-date-picker';
 @Component({
   standalone: true,
-  imports: [FormsModule, PropertyCardComponent, StatusComponent],
+  imports: [FormsModule, PropertyCardComponent, StatusComponent, SimpleDatePickerComponent],
   template: ` <section class="page catalog-page">
       <div class="section-heading">
         <div>
@@ -18,7 +19,7 @@ import { AvailabilityCalendarComponent } from './calendar';
         <span class="muted">{{ total }} alojamientos encontrados</span>
       </div>
       <form class="search-panel" (ngSubmit)="search()">
-        <label class="wide location-field"
+        <label class="wide location-field catalog-location-field"
           >¿A dónde vamos?<div class="location-autocomplete">
             <input name="ubicacion" [(ngModel)]="filters.ubicacion" placeholder="Escribí una ubicación" role="combobox" aria-autocomplete="list" aria-controls="catalog-location-options" [attr.aria-expanded]="locationOpen && locationSuggestions.length > 0" [attr.aria-activedescendant]="activeLocationIndex >= 0 ? 'catalog-location-option-' + activeLocationIndex : null" (focus)="openLocationSuggestions()" (input)="onLocationInput()" (keydown)="onLocationKeydown($event)" />
             @if (filters.ubicacion) {
@@ -32,16 +33,18 @@ import { AvailabilityCalendarComponent } from './calendar';
               </div>
             }
           </div></label
-        ><label>Ingreso<input name="desde" type="date" [(ngModel)]="filters.fecha_desde" /></label
-        ><label>Egreso<input name="hasta" type="date" [(ngModel)]="filters.fecha_hasta" /></label
-        ><label
+        ><div class="catalog-date-range">
+          <app-simple-date-picker [valor]="dateValue('fecha_desde')" [min]="today" [mostrarAnio]="true" etiquetaAccesible="Ingreso" (fechaElegida)="onCheckInChange($event)" />
+          <app-simple-date-picker [valor]="dateValue('fecha_hasta')" [min]="minCheckOut" [mesInicial]="dateMonth('fecha_desde')" [mostrarAnio]="true" etiquetaAccesible="Egreso" (fechaElegida)="onCheckOutChange($event)" />
+        </div>
+        ><label class="catalog-guests-field"
           >Huéspedes<input
             name="capacidad"
             type="number"
             min="1"
             [(ngModel)]="filters.capacidad"
             placeholder="2" /></label
-        ><button [disabled]="loading">Buscar <span>↗</span></button>
+        ><button class="catalog-search-button" [disabled]="loading">Buscar <span>↗</span></button>
         <details class="filter-details">
           <summary>Más filtros</summary>
           <div class="filters-extra">
@@ -111,6 +114,29 @@ export class CatalogComponent implements OnInit {
   total = 0;
   page = 1;
   readonly limit = 12;
+  readonly today = this.localDateString(new Date());
+  dateValue(key: 'fecha_desde' | 'fecha_hasta') { return String(this.filters[key] || ''); }
+  dateMonth(key: 'fecha_desde' | 'fecha_hasta') { return this.dateValue(key).slice(0, 7); }
+  get minCheckOut() {
+    const ingreso = String(this.filters.fecha_desde || '');
+    return this.addLocalDays(ingreso || this.today, 1);
+  }
+  onCheckInChange(value: string | number) {
+    const ingreso = String(value || '');
+    this.filters.fecha_desde = ingreso;
+    const egreso = String(this.filters.fecha_hasta || '');
+    if (ingreso && egreso && ingreso >= egreso) this.filters.fecha_hasta = '';
+  }
+  onCheckOutChange(value: string) { this.filters.fecha_hasta = value; }
+  private localDateString(date: Date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+  private addLocalDays(value: string, days: number) {
+    const [year, month, day] = value.split('-').map(Number);
+    const date = new Date(year, month - 1, day, 12);
+    date.setDate(date.getDate() + days);
+    return this.localDateString(date);
+  }
   get pageCount() {
     return Math.max(1, Math.ceil(this.total / this.limit));
   }

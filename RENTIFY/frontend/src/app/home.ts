@@ -62,8 +62,8 @@ import { SimpleDatePickerComponent } from './simple-date-picker';
           }
         </div>
       </label>
-      <app-simple-date-picker [valor]="dateValue('fecha_desde')" [min]="today" etiquetaAccesible="Ingreso" (fechaElegida)="onCheckInChange($event)" />
-      <app-simple-date-picker [valor]="dateValue('fecha_hasta')" [min]="minCheckOut" [mesInicial]="dateMonth('fecha_desde')" etiquetaAccesible="Egreso" (fechaElegida)="onCheckOutChange($event)" />
+      <app-simple-date-picker [valor]="dateValue('fecha_desde')" [min]="today" [mostrarAnio]="true" etiquetaAccesible="Ingreso" (fechaElegida)="onCheckInChange($event)" />
+      <app-simple-date-picker [valor]="dateValue('fecha_hasta')" [min]="minCheckOut" [mesInicial]="dateMonth('fecha_desde')" [mostrarAnio]="true" etiquetaAccesible="Egreso" (fechaElegida)="onCheckOutChange($event)" />
       <label>Huéspedes<input name="capacidad" type="number" min="1" [(ngModel)]="filters.capacidad" /></label>
       <button>Buscar <span>↗</span></button>
     </form>
