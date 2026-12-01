@@ -17,6 +17,10 @@ export enum PropiedadEstado {
   ACTIVA = 'ACTIVA',
   INACTIVA = 'INACTIVA',
 }
+export enum TipoCobro {
+  POR_NOCHE = 'POR_NOCHE',
+  POR_PERSONA = 'POR_PERSONA',
+}
 export enum Rol {
   CLIENTE = 'CLIENTE',
   ADMINISTRADOR = 'ADMINISTRADOR',
@@ -45,9 +49,13 @@ export function dates(from: string, to: string) {
     throw new BadRequestException('Las fechas deben ser válidas y el egreso posterior al ingreso.');
   return { a, b, nights: Math.round(b.diff(a, 'days').days) };
 }
-export function quote(from: string, to: string, price: string, percentage: string) {
+export function quote(from: string, to: string, price: string, percentage: string, tipoCobro: TipoCobro = TipoCobro.POR_NOCHE, guests = 1) {
   const { nights } = dates(from, to);
-  const total = new Decimal(price).mul(nights).toDecimalPlaces(2);
+  if (!Object.values(TipoCobro).includes(tipoCobro) || !Number.isInteger(guests) || guests < 1)
+    throw new BadRequestException('Modalidad de cobro o cantidad de huéspedes inválida.');
+  const total = new Decimal(price).mul(nights).mul(tipoCobro === TipoCobro.POR_PERSONA ? guests : 1).toDecimalPlaces(2);
+  if (total.gte('1000000000000'))
+    throw new BadRequestException('El importe total supera el máximo permitido.');
   return {
     cantidad_noches: nights,
     importe_total: total.toFixed(2),

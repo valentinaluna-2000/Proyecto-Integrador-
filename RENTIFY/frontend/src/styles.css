@@ -594,6 +594,8 @@ header nav a.active {
   font-size: 11px;
   text-transform: capitalize;
 }
+.property-card .property-image .pill,
+.property-detail-page .detail-heading .eyebrow { text-transform: uppercase; }
 .property-content {
   padding: 24px;
 }
@@ -2868,12 +2870,34 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
   overscroll-behavior-x: contain;
 }
 .property-detail-page .gallery img { min-width: min(48%, 620px); scroll-snap-align: start; }
-.property-detail-page .detail-layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 390px); gap: clamp(28px, 5vw, 64px); }
+.property-detail-page .detail-layout {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 390px);
+  align-items: start;
+  gap: clamp(28px, 5vw, 64px);
+}
+.property-detail-page .detail-layout > :first-child { min-width: 0; }
 .property-detail-page .detail-section { padding-bottom: 34px; }
 .property-detail-page .detail-section h2 { margin-top: 0; }
-.property-detail-page .property-map { width: 100%; height: 310px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.property-detail-page .map-section { min-width: 0; }
+.property-detail-page .property-map-frame {
+  width: 100%;
+  height: clamp(260px, 30vw, 360px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-secondary);
+  line-height: 0;
+}
+.property-detail-page .property-map-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  vertical-align: top;
+}
+.property-detail-page .property-map-frame .property-map { width: 100%; height: 100%; }
 .property-detail-page .amenities span { border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); }
-.property-detail-page .booking-card { top: 18px; border-color: color-mix(in srgb, var(--rentify-primary) 15%, var(--line)); }
+.property-detail-page .booking-card { top: 18px; align-self: start; border-color: color-mix(in srgb, var(--rentify-primary) 15%, var(--line)); }
 .property-detail-page .booking-card > .price { display: block; font-size: 28px; }
 .property-detail-page .booking-card .full { min-height: 50px; }
 .property-detail-page .available,
@@ -3132,12 +3156,37 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
 .property-editor-page .editor-layout aside { display: grid; align-content: start; gap: 4px; }
 .property-editor-page .editor-layout h2 { margin-top: 0; }
 .property-editor-page .editor-layout h3 { margin-top: 28px; }
+.error-page { display: grid; place-items: center; min-height: min(70vh, 700px); text-align: center; padding-block: 56px; }
+.error-page__content { display: grid; justify-items: center; max-width: 480px; }
+.error-page__eyebrow { margin-bottom: 8px; color: var(--color-text-secondary); font-size: 0.875rem; font-weight: 700; }
+.error-page__code { margin: 0; color: var(--rentify-primary); font-family: var(--font-display); font-weight: 700; font-size: clamp(5rem, 18vw, 9rem); line-height: 1; }
+.error-page__illustration { width: min(190px, 44vw); height: auto; margin: 12px 0; }
+.error-page h1 { margin: 0; }
+.error-page__content > p:not(.error-page__code) { max-width: 38ch; margin: 12px 0 26px; }
 .property-editor-page .location-selector-map { width: 100%; height: 310px; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
 .property-editor-page .image-manager > div { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-md); }
 .property-editor-page .image-manager img { height: 130px; }
+.property-editor-page .pending-image-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.property-editor-page .pending-image-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.property-editor-page .pending-image-list li > span { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.property-editor-page .pending-image-list .text-button { flex: 0 0 auto; padding: 4px 8px; }
 .property-editor-page .blocked-row { border-color: var(--line); }
-.property-editor-page .upload input { min-height: 44px; padding: 10px; }
 .property-editor-page .time-picker-label { cursor: pointer; }
+.property-editor-page .property-image-picker {
+  position: relative;
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: hidden;
+  border: 1px dashed color-mix(in srgb, var(--rentify-primary) 35%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-sage) 9%, var(--surface));
+  cursor: pointer;
+  transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease;
+}
 .property-editor-page .input-affix {
   display: flex;
   align-items: center;
@@ -3148,14 +3197,16 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
   background: var(--surface);
   color: var(--text-secondary);
 }
+.property-editor-page .charge-type { grid-column: 1 / -1; min-width: 0; margin: 0 0 17px; padding: 0; border: 0; }
+.property-editor-page .charge-type legend { padding: 0; font-size: 12px; font-weight: 600; }
+.property-editor-page .charge-type__options { align-items: flex-start; flex-direction: column; gap: 10px; padding: 13px 12px; }
+.property-editor-page .charge-type__options .checkbox { margin: 0; }
 .property-editor-page .input-affix > span {
   flex: 0 0 auto;
   padding: 0 0 0 12px;
   font-weight: 700;
 }
-.property-editor-page .input-affix.input-affix--suffix > span {
-  padding: 0 12px 0 0;
-}
+.property-editor-page .input-affix.input-affix--suffix > span { padding: 0 12px 0 0; }
 .property-editor-page .input-affix > input {
   flex: 1 1 auto;
   min-width: 0;
@@ -3171,10 +3222,42 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
   outline: 3px solid color-mix(in srgb, var(--rentify-primary) 22%, transparent);
   outline-offset: 1px;
 }
-.property-editor-page .input-affix > input:focus {
-  border-color: transparent;
-  outline: 0;
+.property-editor-page .input-affix > input:focus { border-color: transparent; outline: 0; }
+.property-editor-page .property-image-picker:hover {
+  border-color: var(--rentify-primary);
+  background: color-mix(in srgb, var(--color-sage) 16%, var(--surface));
 }
+.property-editor-page .property-image-picker:focus-within {
+  outline: 3px solid color-mix(in srgb, var(--rentify-primary) 22%, transparent);
+  outline-offset: 2px;
+}
+.property-editor-page .property-image-picker__button {
+  display: inline-flex;
+  min-height: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 8px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--rentify-primary);
+  color: var(--color-on-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+.property-editor-page .property-image-picker__hint { color: var(--text-secondary); font-size: 12px; font-weight: 500; }
+.property-editor-page .property-image-picker input[type='file'] {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.property-editor-page .property-image-picker input[type='file']:disabled { cursor: not-allowed; }
+.property-editor-page .property-image-picker:has(input:disabled) { cursor: not-allowed; opacity: 0.6; }
 .transactions-page > .small { max-width: 80ch; }
 .admin-reports .admin-report-context { text-align: right; }
 

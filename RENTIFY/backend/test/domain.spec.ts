@@ -1,7 +1,27 @@
 import { DateTime } from 'luxon';
-import { quote, dates, validateStay, validateCancellation, Rol, Actor } from '../src/common/domain';
+import { quote, dates, validateStay, validateCancellation, Rol, Actor, TipoCobro } from '../src/common/domain';
+import { validateSync } from 'class-validator';
+import { UpdatePropertyDto } from '../src/common/dtos';
 import { occupancy } from '../src/reports/reports.service';
 describe('Reglas de reservas y dinero', () => {
+  test.each([
+    [TipoCobro.POR_NOCHE, 1, '300.30', '90.09'],
+    [TipoCobro.POR_NOCHE, 3, '300.30', '90.09'],
+    [TipoCobro.POR_PERSONA, 1, '300.30', '90.09'],
+    [TipoCobro.POR_PERSONA, 3, '900.90', '270.27'],
+  ])('cotiza %s para %i huéspedes con egreso exclusivo', (tipo, huespedes, total, sena) => {
+    expect(quote('2027-01-01', '2027-01-04', '100.10', '30', tipo, huespedes)).toEqual({
+      cantidad_noches: 3, importe_total: total, importe_sena: sena,
+    });
+  });
+  test('valida modalidad y conserva la modalidad por noche predeterminada', () => {
+    const dto = new UpdatePropertyDto();
+    dto.tipo_cobro = 'INVALIDA' as TipoCobro;
+    expect(validateSync(dto).some((error) => error.property === 'tipo_cobro')).toBe(true);
+    expect(() => quote('2027-01-01', '2027-01-02', '100', '30', dto.tipo_cobro, 2)).toThrow();
+    expect(quote('2027-01-01', '2027-01-02', '100', '30').importe_total).toBe('100.00');
+    expect(() => quote('2027-01-01', '2027-01-03', '9999999999', '30', TipoCobro.POR_PERSONA, 100)).toThrow();
+  });
   test('calcula noches, total y seña con precisión decimal', () => {
     expect(quote('2027-01-01', '2027-01-04', '100.10', '30')).toEqual({
       cantidad_noches: 3,
