@@ -21,7 +21,7 @@ import { SimpleDatePickerComponent } from './simple-date-picker';
       <form class="search-panel" (ngSubmit)="search()">
         <label class="wide location-field catalog-location-field"
           >¿A dónde vamos?<div class="location-autocomplete">
-            <input name="ubicacion" [(ngModel)]="filters.ubicacion" placeholder="Escribí una ubicación" role="combobox" aria-autocomplete="list" aria-controls="catalog-location-options" [attr.aria-expanded]="locationOpen && locationSuggestions.length > 0" [attr.aria-activedescendant]="activeLocationIndex >= 0 ? 'catalog-location-option-' + activeLocationIndex : null" (focus)="openLocationSuggestions()" (input)="onLocationInput()" (keydown)="onLocationKeydown($event)" />
+            <input name="ubicacion" [(ngModel)]="filters.ubicacion" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Escribí una ubicación" role="combobox" aria-autocomplete="list" aria-controls="catalog-location-options" [attr.aria-expanded]="locationOpen && locationSuggestions.length > 0" [attr.aria-activedescendant]="activeLocationIndex >= 0 ? 'catalog-location-option-' + activeLocationIndex : null" (focus)="openLocationSuggestions()" (input)="onLocationInput()" (keydown)="onLocationKeydown($event)" />
             @if (filters.ubicacion) {
               <button type="button" class="location-clear" aria-label="Limpiar ubicación" (mousedown)="$event.preventDefault()" (click)="clearLocation()">×</button>
             }
@@ -36,8 +36,7 @@ import { SimpleDatePickerComponent } from './simple-date-picker';
         ><div class="catalog-date-range">
           <app-simple-date-picker [valor]="dateValue('fecha_desde')" [min]="today" [mostrarAnio]="true" etiquetaAccesible="Ingreso" (fechaElegida)="onCheckInChange($event)" />
           <app-simple-date-picker [valor]="dateValue('fecha_hasta')" [min]="minCheckOut" [mesInicial]="dateMonth('fecha_desde')" [mostrarAnio]="true" etiquetaAccesible="Egreso" (fechaElegida)="onCheckOutChange($event)" />
-        </div>
-        ><label class="catalog-guests-field"
+        </div><label class="catalog-guests-field"
           >Huéspedes<input
             name="capacidad"
             type="number"
@@ -45,8 +44,8 @@ import { SimpleDatePickerComponent } from './simple-date-picker';
             [(ngModel)]="filters.capacidad"
             placeholder="2" /></label
         ><button class="catalog-search-button" [disabled]="loading">Buscar <span>↗</span></button>
-        <details class="filter-details">
-          <summary>Más filtros</summary>
+        <details class="filter-details" (click)="$event.stopPropagation()">
+          <summary (click)="$event.stopPropagation()">Más filtros</summary>
           <div class="filters-extra">
             <label class="price-field"
               >Precio mínimo<div class="price-field__control">
