@@ -23,8 +23,15 @@ export class PaymentsService implements ILogicaPagos, IConfirmacionPago {
     const external = await this.gateway.payment(id);
     return this.processPayment(external, id);
   }
-  async sync(id: number, actor: Actor) {
+  async sync(id: number, actor: Actor, paymentId?: string) {
     const { r } = await accessibleReservation(this.db.manager, id, actor);
+    if (paymentId !== undefined) {
+      if (!/^\d{1,30}$/.test(paymentId)) throw new BadRequestException('ID de pago inválido.');
+      const external = await this.gateway.payment(paymentId);
+      if (external.external_reference !== String(id)) throw new BadRequestException('Referencia de pago inválida.');
+      await this.processPayment(external, paymentId);
+      return { found: true };
+    }
     const payments = await this.gateway.searchPayments(id);
     const compatible = payments.filter((payment) => {
       try {

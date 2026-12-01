@@ -9,16 +9,17 @@ const calendar = require('../out-tsc/app/app/calendar-domain.js');
 const { synchronizeAuthSession } = require('../out-tsc/app/app/auth-session.js');
 const ts = require('typescript');
 
-function reservationHarness(initialPayment = null) {
+function reservationHarness(initialPayment = null, initialPaymentId = null) {
   const tokens = { Api: class Api {}, Auth: class Auth {}, ActivatedRoute: class ActivatedRoute {}, Router: class Router {} };
   let payment = initialPayment;
+  let paymentId = initialPaymentId;
   const calls = [];
   let state = 'TEMPORAL';
   let syncResponse = async () => ({ found: true });
-  const route = { snapshot: { paramMap: { get: () => '42' }, queryParamMap: { get: () => payment } } };
-  const router = { navigate: async (_commands, options) => { assert.equal(options.queryParams.pago, null); payment = null; return true; } };
-  const api = { request: async (path, method) => {
-    calls.push([path, method]);
+  const route = { snapshot: { paramMap: { get: () => '42' }, queryParamMap: { get: (key) => key === 'pago' ? payment : key === 'payment_id' ? paymentId : null } } };
+  const router = { navigate: async (_commands, options) => { assert.equal(options.queryParams.pago, null); assert.equal(options.queryParams.payment_id, null); payment = null; paymentId = null; return true; } };
+  const api = { request: async (path, method, body) => {
+    calls.push(body === undefined ? [path, method] : [path, method, body]);
     if (method === 'POST') return syncResponse();
     return { estado: state, fecha_vencimiento_temporal: '2099-01-01T00:00:00Z' };
   } };
@@ -85,6 +86,24 @@ test('retorno success sincroniza una vez, limpia el parámetro y recarga sin buc
   await h.component.load();
   await h.component.ngOnInit();
   assert.equal(h.calls.filter(([path]) => path.endsWith('/payment/sync')).length, 1);
+});
+test('retorno con payment_id consulta una sola vez y lo envía al backend', async () => {
+  const h = reservationHarness(null, '192607091758');
+  h.setSync(async () => { assert.equal(h.component.r.estado, 'TEMPORAL'); return { found: true }; });
+  await h.component.ngOnInit();
+  const calls = h.calls.filter(([path]) => path.endsWith('/payment/sync'));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][1], 'POST');
+  assert.equal(calls[0][2].paymentId, '192607091758');
+  assert.equal(h.calls.filter(([path]) => path === '/reservations/42').length, 2);
+  await h.component.ngOnInit();
+  assert.equal(h.calls.filter(([path]) => path.endsWith('/payment/sync')).length, 1);
+  assert.equal(h.component.r.estado, 'TEMPORAL');
+});
+test('payment_id inválido no dispara sincronización', async () => {
+  const h = reservationHarness(null, '123x');
+  await h.component.ngOnInit();
+  assert.equal(h.calls.filter(([path]) => path.endsWith('/payment/sync')).length, 0);
 });
 for (const parameter of [null, 'pending', 'failure']) {
   test(`navegación ${parameter ?? 'normal'} no sincroniza automáticamente`, async () => {

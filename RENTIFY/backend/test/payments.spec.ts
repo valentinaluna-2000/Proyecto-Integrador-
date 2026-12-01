@@ -45,6 +45,32 @@ function setup(status = 'approved', existing?: unknown) {
 }
 describe('Mercado Pago TEST', () => {
   const actor = { id: 7, role: Rol.CLIENTE } as any;
+  test('consulta directamente y confirma un pago válido', async () => {
+    const s = setup();
+    await expect(s.service.sync(1, actor, '123')).resolves.toEqual({ found: true });
+    expect(s.gateway.payment).toHaveBeenCalledWith('123');
+    expect(s.gateway.searchPayments).not.toHaveBeenCalled();
+    expect(s.tx.update).toHaveBeenCalledWith(Reserva, 1, { estado: 'CONFIRMADA' });
+  });
+  test.each([
+    { external_reference: '2' }, { transaction_amount: 1 }, { live_mode: true }, { currency_id: 'USD' }, { id: '124' },
+  ])('rechaza datos incompatibles del pago directo: %j', async (patch) => {
+    const s = setup();
+    s.gateway.payment.mockResolvedValue({ id: '123', external_reference: '1', status: 'approved', transaction_amount: 300, currency_id: 'ARS', live_mode: false, ...patch });
+    await expect(s.service.sync(1, actor, '123')).rejects.toThrow();
+    expect(s.tx.update).not.toHaveBeenCalled();
+  });
+  test('rechaza ID inválido y reservas ajenas antes de consultar el pago', async () => {
+    const s = setup();
+    await expect(s.service.sync(1, actor, 'no-valido')).rejects.toThrow();
+    await expect(s.service.sync(1, { ...actor, id: 8 }, '123')).rejects.toThrow();
+    expect(s.gateway.payment).not.toHaveBeenCalled();
+  });
+  test('pago directo ya aprobado es idempotente', async () => {
+    const s = setup('approved', { estado: 'APROBADO' });
+    await s.service.sync(1, actor, '123');
+    expect(s.tx.save).not.toHaveBeenCalled();
+  });
   test.each(['rejected', 'pending'])('prioriza aprobado sobre intento posterior %s', async (status) => {
     const s = setup();
     const base = { external_reference: '1', transaction_amount: 300, currency_id: 'ARS', live_mode: false };

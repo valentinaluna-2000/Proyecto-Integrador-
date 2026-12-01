@@ -1,8 +1,8 @@
-import { Controller, Get, Post, Param, Query, Body, UseGuards, ParseIntPipe } from '@nestjs/common';
+import { Controller, Get, Post, Param, Query, Body, UseGuards, ParseIntPipe, HttpCode } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthGuard, RolesGuard, Roles, CurrentUser } from '../auth/security';
 import { Actor, Rol } from '../common/domain';
-import { PaginationDto, ReserveDto, CancelDto } from '../common/dtos';
+import { PaginationDto, ReserveDto, CancelDto, SyncPaymentDto } from '../common/dtos';
 import { ReservationsService } from './reservations.service';
 import { PaymentsService } from '../payments/payments.service';
 import { CancellationsService } from '../cancellations/cancellations.service';
@@ -31,11 +31,12 @@ export class ReservationsController {
   ) {
     return this.payments.checkout(id, u);
   }
-  @Post(':id/payment/sync') @Roles(Rol.CLIENTE) syncPayment(
+  @Post(':id/payment/sync') @HttpCode(200) @Roles(Rol.CLIENTE) syncPayment(
     @CurrentUser() u: Actor,
     @Param('id', ParseIntPipe) id: number,
+    @Body() body: SyncPaymentDto,
   ) {
-    return this.payments.sync(id, u);
+    return this.payments.sync(id, u, body?.paymentId);
   }
   @Post(':id/cancel') @Roles(Rol.CLIENTE) cancel(
     @CurrentUser() u: Actor,
