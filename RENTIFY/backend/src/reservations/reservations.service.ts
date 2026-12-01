@@ -44,6 +44,7 @@ export class ReservationsService implements ILogicaReservas {
       const amounts = quote(data.fecha_desde, data.fecha_hasta, p.precio_noche, p.porcentaje_sena, p.tipo_cobro as import('../common/domain').TipoCobro, data.cantidad_huespedes);
       return tx.save(Reserva, {
         ...data,
+        tipo_cobro_aplicado: p.tipo_cobro,
         cliente_id: actor.id,
         estado: ReservaEstado.TEMPORAL,
         fecha_creacion: new Date(),
