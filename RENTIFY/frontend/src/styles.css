@@ -2576,6 +2576,7 @@ footer strong {
 .property-detail-page .detail-layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 390px); gap: clamp(28px, 5vw, 64px); }
 .property-detail-page .detail-section { padding-bottom: 34px; }
 .property-detail-page .detail-section h2 { margin-top: 0; }
+.property-detail-page .property-map { width: 100%; height: 310px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .property-detail-page .amenities span { border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); }
 .property-detail-page .booking-card { top: 18px; border-color: color-mix(in srgb, var(--rentify-primary) 15%, var(--line)); }
 .property-detail-page .booking-card > .price { display: block; font-size: 28px; }
@@ -2662,6 +2663,7 @@ footer strong {
 .property-editor-page .editor-layout aside { display: grid; align-content: start; gap: 4px; }
 .property-editor-page .editor-layout h2 { margin-top: 0; }
 .property-editor-page .editor-layout h3 { margin-top: 28px; }
+.property-editor-page .location-selector-map { width: 100%; height: 310px; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
 .property-editor-page .image-manager > div { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-md); }
 .property-editor-page .image-manager img { height: 130px; }
 .property-editor-page .blocked-row { border-color: var(--line); }

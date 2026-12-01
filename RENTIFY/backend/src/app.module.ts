@@ -77,7 +77,7 @@ class SystemController {
     return {
       supabaseUrl: env('SUPABASE_URL'),
       supabaseAnonKey: env('SUPABASE_ANON_KEY'),
-      googleMapsKey: env('GOOGLE_MAPS_EMBED_API_KEY'),
+      googleMapsJavascriptKey: env('GOOGLE_MAPS_JAVASCRIPT_API_KEY'),
     };
   }
 }

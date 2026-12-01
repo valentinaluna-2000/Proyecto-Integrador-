@@ -1,8 +1,9 @@
-import { AfterViewInit, Component, Directive, ElementRef, HostListener, inject, OnDestroy, OnInit } from '@angular/core';
+import { AfterViewInit, Component, Directive, ElementRef, HostListener, inject, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { Api, Auth, Page, Property, message, money, dateLabel } from './core';
 import { StatusComponent } from './shared';
+import { createLocationSelector, numericCoordinates, onMapFailure, Coordinates } from './google-maps';
 
 @Directive({ selector: 'textarea.expanding-textarea', standalone: true })
 export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
@@ -461,16 +462,33 @@ export class AdminPropertiesComponent implements OnInit {
                 name="latitud"
                 type="number"
                 step="any"
+                min="-90" max="90"
                 [(ngModel)]="data.latitud"
+                (ngModelChange)="coordinatesChanged()"
                 required /></label
             ><label
               >Longitud<input
                 name="longitud"
                 type="number"
                 step="any"
+                min="-180" max="180"
                 [(ngModel)]="data.longitud"
+                (ngModelChange)="coordinatesChanged()"
                 required /></label
-            ><label
+            >
+          </div>
+          <section class="location-selector">
+            <h3>Seleccioná la ubicación en el mapa</h3>
+            <p class="small muted">Hacé clic o arrastrá el marcador para completar las coordenadas.</p>
+            @if (!id && !numericLocation) { <p class="small muted">El mapa comienza en Córdoba; elegí una ubicación o ingresá las coordenadas.</p> }
+            @if (mapVisible && !mapUnavailable) {
+              <div #locationMap class="location-selector-map" role="region" aria-label="Selector de ubicación del alojamiento"></div>
+            } @else if (mapUnavailable) {
+              <p class="notice">El mapa no está disponible. Podés ingresar las coordenadas manualmente.</p>
+            }
+          </section>
+          <div class="form-grid">
+            <label
               >Huéspedes<input
                 name="capacidad"
                 type="number"
@@ -631,8 +649,10 @@ export class AdminPropertiesComponent implements OnInit {
     </div>
   </div>`,
 })
-export class PropertyEditorComponent implements OnInit {
+export class PropertyEditorComponent implements OnInit, OnDestroy {
   api = inject(Api);
+  auth = inject(Auth);
+  private zone = inject(NgZone);
   route = inject(ActivatedRoute);
   router = inject(Router);
   id = Number(this.route.snapshot.paramMap.get('id')) || 0;
@@ -641,8 +661,8 @@ export class PropertyEditorComponent implements OnInit {
     tipo: 'casa',
     descripcion: '',
     direccion: '',
-    latitud: -31.42,
-    longitud: -64.18,
+    latitud: null,
+    longitud: null,
     capacidad: 2,
     cantidad_habitaciones: 1,
     cantidad_banos: 1,
@@ -663,6 +683,47 @@ export class PropertyEditorComponent implements OnInit {
   busy = false;
   error = '';
   success = '';
+  mapVisible = !this.id;
+  mapUnavailable = false;
+  private mapGeneration = 0;
+  private locationSelector?: Awaited<ReturnType<typeof createLocationSelector>>;
+  private removeMapFailureListener?: () => void;
+  @ViewChild('locationMap') set locationMap(element: ElementRef<HTMLElement> | undefined) {
+    if (element) void this.initializeLocationMap(element.nativeElement);
+  }
+  get numericLocation() { return numericCoordinates(this.data['latitud'], this.data['longitud']); }
+  async initializeLocationMap(element: HTMLElement) {
+    const generation = ++this.mapGeneration;
+    this.locationSelector?.destroy();
+    this.removeMapFailureListener?.();
+    this.removeMapFailureListener = onMapFailure(() => this.zone.run(() => {
+      this.mapGeneration++;
+      this.locationSelector?.destroy();
+      this.locationSelector = undefined;
+      this.mapUnavailable = true;
+    }));
+    try {
+      const selector = await createLocationSelector(element, this.numericLocation || { lat: -31.42, lng: -64.18 }, this.auth.mapsJavascriptKey, (position: Coordinates) => this.zone.run(() => {
+        this.data['latitud'] = position.lat;
+        this.data['longitud'] = position.lng;
+      }));
+      if (generation !== this.mapGeneration) { selector.destroy(); return; }
+      this.locationSelector = selector;
+      if (this.numericLocation) selector.setPosition(this.numericLocation);
+    } catch {
+      if (generation === this.mapGeneration) this.mapUnavailable = true;
+    }
+  }
+  coordinatesChanged() {
+    const position = this.numericLocation;
+    if (position) this.locationSelector?.setPosition(position);
+  }
+  ngOnDestroy() {
+    this.mapGeneration++;
+    this.removeMapFailureListener?.();
+    this.locationSelector?.destroy();
+    this.locationSelector = undefined;
+  }
   get checkoutMinimum() {
     return this.data['hora_checkin'] >= '12:00' ? '00:00' : this.data['hora_checkin'];
   }
@@ -684,6 +745,8 @@ export class PropertyEditorComponent implements OnInit {
     for (const key of Object.keys(this.data)) this.data[key] = (p as any)[key];
     this.data['latitud'] = Number(p.latitud);
     this.data['longitud'] = Number(p.longitud);
+    this.mapVisible = true;
+    this.coordinatesChanged();
     this.blocks = await this.api.request(`/admin/properties/${this.id}/blocked-periods`);
   }
   async action(fn: () => Promise<void>) {
@@ -700,6 +763,7 @@ export class PropertyEditorComponent implements OnInit {
   }
   save() {
     return this.action(async () => {
+      if (!this.numericLocation) throw new Error('Ingresá una ubicación válida.');
       const body = {
         ...this.data,
         precio_noche: String(this.data['precio_noche']),
