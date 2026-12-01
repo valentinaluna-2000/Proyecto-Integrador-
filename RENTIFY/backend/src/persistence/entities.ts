@@ -49,6 +49,7 @@ export class Propiedad {
   @Column({ type: 'boolean', nullable: false }) acepta_menores!: boolean;
   @Column({ type: 'integer', nullable: false }) limite_meses_reserva!: number;
   @Column({ type: 'numeric', nullable: false }) precio_noche!: string;
+  @Column({ type: 'text', nullable: false, default: 'POR_NOCHE' }) tipo_cobro!: 'POR_NOCHE' | 'POR_PERSONA';
   @Column({ type: 'numeric', nullable: false }) porcentaje_sena!: string;
   @Column({ type: 'text', nullable: false }) estado!: string;
 }
@@ -70,6 +71,7 @@ export class Reserva {
   @Column({ type: 'timestamptz', nullable: false }) fecha_creacion!: Date;
   @Column({ type: 'timestamptz', nullable: false }) fecha_vencimiento_temporal!: Date;
   @Column({ type: 'integer', nullable: false }) cantidad_huespedes!: number;
+  @Column({ type: 'text', nullable: true }) tipo_cobro_aplicado!: 'POR_NOCHE' | 'POR_PERSONA' | null;
   @Column({ type: 'text', nullable: false }) estado!: string;
   @Column({ type: 'numeric', nullable: false }) importe_total!: string;
   @Column({ type: 'numeric', nullable: false }) importe_sena!: string;

@@ -101,5 +101,6 @@ export const routes: Routes = [
     canActivate: [adminGuard],
     loadComponent: () => import('./admin').then((m) => m.ReportsComponent),
   },
-  { path: '**', redirectTo: '' },
+  { path: 'error/500', data: { code: 500 }, loadComponent: () => import('./error-page').then((m) => m.ErrorPageComponent) },
+  { path: '**', data: { code: 404 }, loadComponent: () => import('./error-page').then((m) => m.ErrorPageComponent) },
 ];

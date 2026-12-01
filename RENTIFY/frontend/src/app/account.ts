@@ -133,6 +133,12 @@ export class ReservationsComponent implements OnInit {
           </div>
         </div>
         <dl class="costs">
+          @if (admin) {
+            <div>
+              <dt>Modalidad de cobro</dt>
+              <dd>{{ r.tipo_cobro_aplicado === 'POR_NOCHE' ? 'Por noche' : r.tipo_cobro_aplicado === 'POR_PERSONA' ? 'Por persona y noche' : 'No registrada' }}</dd>
+            </div>
+          }
           <div>
             <dt>Total</dt>
             <dd>{{ money(r.importe_total) }}</dd>

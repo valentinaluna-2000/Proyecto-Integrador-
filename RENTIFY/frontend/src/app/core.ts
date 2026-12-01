@@ -27,6 +27,7 @@ export interface Property {
   acepta_menores: boolean;
   limite_meses_reserva: number;
   precio_noche: string;
+  tipo_cobro: 'POR_NOCHE' | 'POR_PERSONA';
   porcentaje_sena: string;
   estado: string;
   imagenes: { id: number; url: string; orden: number }[];
@@ -40,6 +41,8 @@ export interface Page<T> {
 @Injectable({ providedIn: 'root' })
 export class Api {
   base = '/api';
+  private router = inject(Router);
+  private redirectingToServerError = false;
   token: () => Promise<string | undefined> = async () => undefined;
   async request<T = any>(path: string, method = 'GET', data?: unknown): Promise<T> {
     const token = await this.token();
@@ -59,12 +62,17 @@ export class Api {
       throw new Error('No pudimos conectar con Rentify. Intentá nuevamente en unos instantes.');
     }
     const body = await response.json().catch(() => ({}));
-    if (!response.ok)
+    if (!response.ok) {
+      if (response.status === 500 && this.router.url.split('?')[0].split('#')[0] !== '/error/500' && !this.redirectingToServerError) {
+        this.redirectingToServerError = true;
+        void this.router.navigateByUrl('/error/500').catch(() => false).finally(() => { this.redirectingToServerError = false; });
+      }
       throw new Error(
         Array.isArray(body.message)
           ? body.message.join(' ')
           : body.message || 'No se pudo completar la operación.',
       );
+    }
     return body;
   }
 }

@@ -10,6 +10,8 @@ import { Initial1780000000000 } from './migrations/1780000000000-Initial';
 import { PropertyListingImageIndex1780000000001 } from './migrations/1780000000001-PropertyListingImageIndex';
 import { BlockReservationOverlap1781000000000 } from './migrations/1781000000000-BlockReservationOverlap';
 import { CheckoutBeforeCheckin1782000000000 } from './migrations/1782000000000-CheckoutBeforeCheckin';
+import { PropertyChargeType1783000000000 } from './migrations/1783000000000-PropertyChargeType';
+import { ReservationChargeType1784000000000 } from './migrations/1784000000000-ReservationChargeType';
 types.setTypeParser(1082, (value) => value);
 export function makeDataSource(url = required('DATABASE_URL')) {
   const parsed = new URL(url);
@@ -33,7 +35,7 @@ export function makeDataSource(url = required('DATABASE_URL')) {
           }
         : false,
     entities: Object.values(entities),
-    migrations: [Initial1780000000000, PropertyListingImageIndex1780000000001, BlockReservationOverlap1781000000000, CheckoutBeforeCheckin1782000000000],
+    migrations: [Initial1780000000000, PropertyListingImageIndex1780000000001, BlockReservationOverlap1781000000000, CheckoutBeforeCheckin1782000000000, PropertyChargeType1783000000000, ReservationChargeType1784000000000],
     synchronize: false,
     logging: false,
     extra: { max: 10, connectionTimeoutMillis: 10000 },

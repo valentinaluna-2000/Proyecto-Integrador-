@@ -2494,12 +2494,13 @@ footer strong {
   display: grid;
   gap: 5px;
   color: white;
+  transition: opacity var(--motion-standard) var(--motion-ease-out);
 }
 .guest-home-caption small { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; }
 .guest-home-caption strong { font-size: clamp(20px, 2.4vw, 28px); }
 .guest-home-caption > span { font-size: 13px; color: rgb(255 255 255 / 86%); }
 .guest-home-visual.is-transitioning img,
-.guest-home-visual.is-transitioning .guest-home-caption { opacity: 0.18; }
+.guest-home-visual.is-transitioning .guest-home-caption { opacity: 0; }
 .guest-home-visual:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 3px;
@@ -3156,6 +3157,13 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
 .property-editor-page .editor-layout h2 { margin-top: 0; }
 .property-editor-page .editor-layout h3 { margin-top: 28px; }
 .property-editor-page .location-selector { margin-bottom: 24px; }
+.error-page { display: grid; place-items: center; min-height: min(70vh, 700px); text-align: center; padding-block: 56px; }
+.error-page__content { display: grid; justify-items: center; max-width: 480px; }
+.error-page__eyebrow { margin-bottom: 8px; color: var(--color-text-secondary); font-size: 0.875rem; font-weight: 700; }
+.error-page__code { margin: 0; color: var(--rentify-primary); font-family: var(--font-display); font-weight: 700; font-size: clamp(5rem, 18vw, 9rem); line-height: 1; }
+.error-page__illustration { width: min(190px, 44vw); height: auto; margin: 12px 0; }
+.error-page h1 { margin: 0; }
+.error-page__content > p:not(.error-page__code) { max-width: 38ch; margin: 12px 0 26px; }
 .property-editor-page .location-selector-map { width: 100%; height: 310px; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
 .property-editor-page .image-manager > div { min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-md); }
 .property-editor-page .image-manager img { height: 130px; }
@@ -3164,6 +3172,7 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
 .property-editor-page .pending-image-list li > span { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .property-editor-page .pending-image-list .text-button { flex: 0 0 auto; padding: 4px 8px; }
 .property-editor-page .blocked-row { border-color: var(--line); }
+.property-editor-page .time-picker-label { cursor: pointer; }
 .property-editor-page .property-image-picker {
   position: relative;
   display: flex;
@@ -3179,6 +3188,42 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
   cursor: pointer;
   transition: border-color var(--motion-fast) ease, background-color var(--motion-fast) ease;
 }
+.property-editor-page .input-affix {
+  display: flex;
+  align-items: center;
+  min-height: 47px;
+  margin-top: 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+.property-editor-page .charge-type { grid-column: 1 / -1; min-width: 0; margin: 0 0 17px; padding: 0; border: 0; }
+.property-editor-page .charge-type legend { padding: 0; font-size: 12px; font-weight: 600; }
+.property-editor-page .charge-type__options { align-items: flex-start; flex-direction: column; gap: 10px; padding: 13px 12px; }
+.property-editor-page .charge-type__options .checkbox { margin: 0; }
+.property-editor-page .input-affix > span {
+  flex: 0 0 auto;
+  padding: 0 0 0 12px;
+  font-weight: 700;
+}
+.property-editor-page .input-affix.input-affix--suffix > span { padding: 0 12px 0 0; }
+.property-editor-page .input-affix > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 45px;
+  margin: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  outline: 0;
+}
+.property-editor-page .input-affix:focus-within {
+  border-color: var(--rentify-primary);
+  outline: 3px solid color-mix(in srgb, var(--rentify-primary) 22%, transparent);
+  outline-offset: 1px;
+}
+.property-editor-page .input-affix > input:focus { border-color: transparent; outline: 0; }
 .property-editor-page .property-image-picker:hover {
   border-color: var(--rentify-primary);
   background: color-mix(in srgb, var(--color-sage) 16%, var(--surface));
