@@ -680,7 +680,7 @@ export class AdminPropertiesComponent implements OnInit {
 }
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, StatusComponent, ExpandingTextareaDirective],
+  imports: [FormsModule, RouterLink, StatusComponent, SimpleDatePickerComponent, ExpandingTextareaDirective],
   template: `<div class="page property-editor-page" [class.property-editor-page--create]="!id">
     <a routerLink="/admin/propiedades" class="back">← Propiedades</a>
     <h1>{{ id ? 'Editar propiedad' : 'Nuevo lugar, nuevas historias' }}</h1>
