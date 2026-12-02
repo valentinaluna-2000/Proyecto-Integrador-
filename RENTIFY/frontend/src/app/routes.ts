@@ -1,15 +1,9 @@
-import { Routes, UrlMatcher } from '@angular/router';
+import { CanMatchFn, Routes } from '@angular/router';
 import { authenticated, adminGuard } from './core';
-const loginRegisterMatcher: UrlMatcher = (segments) => {
-  if (
-    segments.length === 2 &&
-    segments[0].path === 'auth' &&
-    ['login', 'registro'].includes(segments[1].path)
-  ) {
-    return { consumed: segments, posParams: { mode: segments[1] } };
-  }
-  return null;
-};
+const authEntryModeGuard: CanMatchFn = (_route, segments) =>
+  segments.length === 2 &&
+  segments[0].path === 'auth' &&
+  ['login', 'registro'].includes(segments[1].path);
 export const routes: Routes = [
   { path: '', loadComponent: () => import('./home').then((m) => m.HomeComponent) },
   { path: 'propiedades', loadComponent: () => import('./catalog').then((m) => m.CatalogComponent) },
@@ -18,7 +12,8 @@ export const routes: Routes = [
     loadComponent: () => import('./catalog').then((m) => m.DetailComponent),
   },
   {
-    matcher: loginRegisterMatcher,
+    path: 'auth/:mode',
+    canMatch: [authEntryModeGuard],
     loadComponent: () => import('./auth-pages').then((m) => m.AuthPageComponent),
   },
   ...[
