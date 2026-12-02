@@ -1124,6 +1124,34 @@ iframe {
 .auth-panel input {
   min-height: 48px;
 }
+.auth-panel label.password-visibility-host { position: relative; }
+.auth-panel input.password-visibility-input { padding-right: 52px; }
+.auth-panel .password-visibility-toggle {
+  position: absolute;
+  top: calc(1.5em + 13px);
+  right: 7px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  box-shadow: none;
+  cursor: pointer;
+  transform: none;
+  transition: color var(--motion-fast) ease, background var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+.auth-panel .password-visibility-toggle svg { display: block; width: 20px; height: 20px; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.auth-panel .password-visibility-toggle:focus-visible { border-color: var(--color-focus); outline: 2px solid color-mix(in srgb, var(--color-focus) 30%, transparent); outline-offset: 1px; }
+@media (hover: hover) {
+  .auth-panel .password-visibility-toggle:hover { background: var(--surface-secondary); border-color: var(--line); color: var(--rentify-primary); box-shadow: none; transform: none; }
+}
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear { display: none; }
 /* Mantiene el mismo estilo de placeholder en los campos del registro. */
 .auth-register-panel input::placeholder {
   color: var(--text-secondary);
@@ -3166,6 +3194,8 @@ app-simple-date-picker.is-open { position: relative; z-index: 20; }
 .property-editor-page .editor-layout h2 { margin-top: 0; }
 .property-editor-page .editor-layout h3 { margin-top: 28px; }
 
+.property-editor-page .location-selector { margin-bottom: 24px; }
+
 /* Custom time picker: calendar surface and Rentify selection colors. */
 app-time-picker {
   display: block;
@@ -3323,6 +3353,7 @@ app-time-picker.time-picker-open-up .rentify-time-popover { bottom: calc(100% + 
   .rentify-time-trigger,
   .rentify-time-option { transition-duration: 1ms; }
 }
+
 .error-page { display: grid; place-items: center; min-height: min(70vh, 700px); text-align: center; padding-block: 56px; }
 .error-page__content { display: grid; justify-items: center; max-width: 480px; }
 .error-page__eyebrow { margin-bottom: 8px; color: var(--color-text-secondary); font-size: 0.875rem; font-weight: 700; }
