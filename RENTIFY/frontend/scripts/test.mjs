@@ -9,6 +9,58 @@ const calendar = require('../out-tsc/app/app/calendar-domain.js');
 const { synchronizeAuthSession } = require('../out-tsc/app/app/auth-session.js');
 const ts = require('typescript');
 
+function errorApiHarness(status, currentUrl = '/propiedades', body = { message: 'Error de prueba' }) {
+  class Router {}
+  const navigations = [];
+  const router = { url: currentUrl, navigateByUrl: async (url) => { navigations.push(url); router.url = url; return true; } };
+  const mocks = {
+    '@angular/core': { Injectable: () => () => {}, inject: (token) => token === Router ? router : undefined, signal: () => () => null },
+    '@angular/router': { Router },
+    '@supabase/supabase-js': { createClient: () => ({}) },
+    './auth-session': { synchronizeAuthSession: () => {} },
+  };
+  const source = readFileSync(new URL('../src/app/core.ts', import.meta.url), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, useDefineForClassFields: false } }).outputText;
+  const exports = {};
+  const fetch = status === 'network' ? async () => { throw new Error('red'); } : async () => ({ ok: status < 400, status, json: async () => body });
+  vm.runInNewContext(code, { exports, require: (name) => { if (!mocks[name]) throw new Error(`Import inesperado: ${name}`); return mocks[name]; }, fetch, FormData, AbortSignal, URLSearchParams, setTimeout });
+  return { api: new exports.Api(), navigations };
+}
+
+test('solo HTTP 500 navega a error 500 y conserva el error', async () => {
+  const h = errorApiHarness(500);
+  await assert.rejects(h.api.request('/ejemplo'), /Error de prueba/);
+  assert.deepEqual(h.navigations, ['/error/500']);
+});
+for (const status of [400, 401, 403, 404, 409, 429, 503, 'network']) {
+  test(`error ${status} conserva su comportamiento y no navega a 500`, async () => {
+    const h = errorApiHarness(status);
+    await assert.rejects(h.api.request('/ejemplo'), status === 'network' ? /No pudimos conectar/ : /Error de prueba/);
+    assert.equal(h.navigations.length, 0);
+  });
+}
+test('HTTP 500 en la página de error no provoca navegación repetida', async () => {
+  const h = errorApiHarness(500, '/error/500?origen=detalle');
+  await assert.rejects(h.api.request('/ejemplo'));
+  assert.equal(h.navigations.length, 0);
+});
+test('respuesta de clima disponible false no navega a error', async () => {
+  const h = errorApiHarness(200, '/', { disponible: false, message: 'No disponible' });
+  const result = await h.api.request('/properties/1/weather');
+  assert.equal(result.disponible, false);
+  assert.equal(h.navigations.length, 0);
+});
+test('rutas de error conservan 404, 500 y vínculo de regreso al inicio', () => {
+  const routes = readFileSync(new URL('../src/app/routes.ts', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../src/app/error-page.ts', import.meta.url), 'utf8');
+  assert.match(routes, /path: 'error\/500', data: \{ code: 500 \}/);
+  assert.match(routes, /path: '\*\*', data: \{ code: 404 \}/);
+  assert.ok(routes.indexOf("path: 'error/500'") < routes.indexOf("path: '**'"));
+  assert.match(page, /routerLink="\/"/);
+  assert.match(page, /No pudimos encontrar esta página/);
+  assert.match(page, /Tuvimos un problema interno/);
+});
+
 function mapsHarness() {
   const scripts = [], maps = [], markers = [];
   const window = {};
@@ -99,7 +151,7 @@ function locationEditorHarness(id = 0, failMap = false) {
   const api = { request: async (path, method, body) => {
     calls.push({ path, method, body });
     if (path.endsWith('/blocked-periods')) return [];
-    return { latitud: '-34.123', longitud: '-58.456', imagenes: [] };
+    return { latitud: '-34.123', longitud: '-58.456', imagenes: [], tipo_cobro: 'POR_PERSONA' };
   } };
   const route = { snapshot: { paramMap: { get: () => String(id) } } };
   const services = new Map([[tokens.Api, api], [tokens.Auth, { mapsJavascriptKey: 'demo-test' }], [tokens.ActivatedRoute, route], [tokens.Router, { navigate: async () => true }], [NgZone, new NgZone()]]);
@@ -110,6 +162,8 @@ function locationEditorHarness(id = 0, failMap = false) {
     '@angular/router': { ...tokens, RouterLink: class {} },
     './core': { ...tokens, message: (error) => error.message, money: () => '', dateLabel: () => '' },
     './shared': { StatusComponent: class {} },
+    './simple-date-picker': { SimpleDatePickerComponent: class {} },
+    './time-picker': { TimePickerComponent: class {} },
     './google-maps': { numericCoordinates: geo.numericCoordinates, onMapFailure: () => () => {}, createLocationSelector: async (_element, position, _key, callback) => { initial = position; selected = callback; if (failMap) throw new Error('fallo'); return selector; } },
   };
   const source = readFileSync(new URL('../src/app/admin.ts', import.meta.url), 'utf8');
@@ -118,6 +172,45 @@ function locationEditorHarness(id = 0, failMap = false) {
   vm.runInNewContext(code, { exports, require: (name) => { if (!mocks[name]) throw new Error(`Import inesperado: ${name}`); return mocks[name]; }, URL, Date });
   return { component: new exports.PropertyEditorComponent(), calls, positions, template: templates.get('PropertyEditorComponent'), select: (point) => selected(point), getInitial: () => initial, getDestroyed: () => destroyed };
 }
+function timePickerHarness() {
+  class ElementRef { constructor(nativeElement) { this.nativeElement = nativeElement; } }
+  const host = { contains: () => true, getBoundingClientRect: () => ({ left: 0 }) };
+  const mocks = {
+    '@angular/core': {
+      booleanAttribute: (value) => value !== null && value !== undefined && value !== false && value !== 'false',
+      Component: () => (target) => target,
+      ElementRef,
+      forwardRef: (factory) => factory(),
+      HostBinding: () => () => {},
+      HostListener: () => () => {},
+      inject: () => new ElementRef(host),
+      Input: () => () => {},
+      ViewChild: () => () => {},
+    },
+    '@angular/forms': { NG_VALIDATORS: Symbol(), NG_VALUE_ACCESSOR: Symbol() },
+  };
+  const source = readFileSync(new URL('../src/app/time-picker.ts', import.meta.url), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true, useDefineForClassFields: false } }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports, require: (name) => { if (!mocks[name]) throw new Error(`Import inesperado: ${name}`); return mocks[name]; } });
+  return new exports.TimePickerComponent();
+}
+test('selector horario mantiene formato HH:mm al elegir hora, minutos y período', () => {
+  const picker = timePickerHarness(); let emitted;
+  picker.registerOnChange((value) => { emitted = value; });
+  picker.writeValue('15:10'); picker.open = true;
+  picker.selectPart('hour', '04'); assert.equal(picker.value, '16:10');
+  picker.selectPart('minute', '45'); assert.equal(picker.value, '16:45');
+  picker.selectPart('period', 'AM'); assert.equal(picker.value, '04:45');
+  assert.equal(emitted, '04:45'); assert.equal(picker.open, false);
+});
+test('selector horario conserva required y hora mínima del control', () => {
+  const picker = timePickerHarness(); picker.required = true; picker.min = '10:00';
+  assert.equal(picker.validate({ value: '' }).required, true);
+  const minError = picker.validate({ value: '09:59' });
+  assert.equal(minError.min.min, '10:00'); assert.equal(minError.min.actual, '09:59');
+  assert.equal(picker.validate({ value: '10:00' }), null);
+});
 test('alta no guarda Córdoba por defecto, permite inputs manuales y tolera fallo Maps', async () => {
   const h = locationEditorHarness(0, true);
   assert.match(h.template, /min="-90" max="90"/); assert.match(h.template, /min="-180" max="180"/);
@@ -143,6 +236,29 @@ test('edición centra coordenadas guardadas y sincroniza selección e inputs vá
   h.component.ngOnDestroy(); assert.equal(h.getDestroyed(), 1);
 });
 
+test('formulario crea por noche y carga y envía modalidad guardada al editar', async () => {
+  const create = locationEditorHarness();
+  assert.equal(create.component.data.tipo_cobro, 'POR_NOCHE');
+  assert.match(create.template, /value="POR_NOCHE"/);
+  assert.match(create.template, /value="POR_PERSONA"/);
+  create.component.data.latitud = -31; create.component.data.longitud = -64;
+  await create.component.save();
+  assert.equal(create.calls[0].body.tipo_cobro, 'POR_NOCHE');
+  const edit = locationEditorHarness(42);
+  await edit.component.ngOnInit();
+  assert.equal(edit.component.data.tipo_cobro, 'POR_PERSONA');
+  await edit.component.save();
+  assert.equal(edit.calls.find((call) => call.method === 'PATCH').body.tipo_cobro, 'POR_PERSONA');
+});
+test('alta y edición presentan descripción obligatoria con límites de 20 a 1000', () => {
+  for (const id of [0, 42]) {
+    const { template } = locationEditorHarness(id);
+    assert.match(template, /Descripción \(obligatoria\)<textarea/);
+    assert.match(template, /name="descripcion"[\s\S]*?required[\s\S]*?minlength="20"[\s\S]*?maxlength="1000"/);
+    assert.match(template, /Entre 20 y 1000 caracteres/);
+  }
+});
+
 function mapDetailHarness(createMap = async () => ({ map: {} })) {
   const tokens = { Api: class Api {}, Auth: class Auth {}, ActivatedRoute: class ActivatedRoute {}, Router: class Router {} };
   const auth = { mapsJavascriptKey: 'demo-test' };
@@ -153,13 +269,14 @@ function mapDetailHarness(createMap = async () => ({ map: {} })) {
   const templates = new Map();
   const geo = mapsHarness().exports;
   const mocks = {
-    '@angular/core': { Component: (metadata) => (target) => { templates.set(target.name, metadata.template); }, ViewChild: () => () => {}, inject: (token) => services.get(token) },
+    '@angular/core': { Component: (metadata) => (target) => { templates.set(target.name, metadata.template); }, ViewChild: () => () => {}, HostListener: () => () => {}, inject: (token) => services.get(token) },
     '@angular/forms': { FormsModule: class FormsModule {} },
     '@angular/router': { ...tokens, RouterLink: class RouterLink {} },
     'decimal.js': require('decimal.js'),
     './core': { ...tokens, message: (error) => error.message, money: () => '' },
     './shared': { PropertyCardComponent: class {}, StatusComponent: class {} },
     './calendar': { AvailabilityCalendarComponent: class {} },
+    './simple-date-picker': { SimpleDatePickerComponent: class {} },
     './google-maps': { coordinates: geo.coordinates, createPropertyMap: createMap, onMapFailure: () => () => {} },
   };
   const source = readFileSync(new URL('../src/app/catalog.ts', import.meta.url), 'utf8');
@@ -168,6 +285,32 @@ function mapDetailHarness(createMap = async () => ({ map: {} })) {
   vm.runInNewContext(code, { exports, require: (name) => { if (!mocks[name]) throw new Error(`Import inesperado: ${name}`); return mocks[name]; }, URLSearchParams, Date });
   return { component: new exports.DetailComponent(), auth, template: templates.get('DetailComponent'), navigate: (id) => routeCallback({ get: () => id }), isUnsubscribed: () => unsubscribed };
 }
+test('vista previa respeta modalidad, huéspedes y fechas', () => {
+  const h = mapDetailHarness();
+  h.component.property = { precio_noche: '15000', porcentaje_sena: '30', capacidad: 5, tipo_cobro: 'POR_NOCHE' };
+  h.component.from = '2027-01-01'; h.component.to = '2027-01-05';
+  h.component.guests = 1;
+  assert.equal(h.component.total, '60000.00');
+  h.component.guests = 3;
+  assert.equal(h.component.total, '60000.00');
+  h.component.property.tipo_cobro = 'POR_PERSONA';
+  assert.equal(h.component.total, '180000.00');
+  assert.equal(h.component.deposit, '54000.00');
+  assert.equal(h.component.validQuote, true);
+  h.component.guests = null;
+  assert.equal(h.component.validQuote, false);
+  h.component.guests = 6;
+  assert.equal(h.component.validQuote, false);
+  h.component.guests = 3; h.component.to = '2026-12-31';
+  assert.equal(h.component.validQuote, false);
+  h.component.to = '2027-02-30';
+  assert.equal(h.component.validQuote, false);
+  assert.match(h.template, /\/ persona \/ noche/);
+  assert.match(h.template, /\/ noche/);
+  const card = readFileSync(new URL('../src/app/shared.ts', import.meta.url), 'utf8');
+  assert.match(card, /tipo_cobro === 'POR_PERSONA'/);
+  assert.match(card, /\/ persona \/ noche/);
+});
 test('detalle usa fallback si faltan key o coordenadas y ante fallo de Maps', async () => {
   const h = mapDetailHarness(async () => { throw new Error('error'); });
   assert.match(h.template, /mapStatus !== 'unavailable'/);
@@ -192,6 +335,18 @@ test('detalle desprende marcador anterior y descarta inicializaciones tras destr
   assert.equal(markers[0].map, null);
   h.component.ngOnDestroy(); pendingResolve(); await pending;
   assert.equal(markers[1].map, null);
+});
+test('detalle permite navegar aunque Google Maps falle al desprender un marcador', async () => {
+  const h = mapDetailHarness(async () => ({
+    get map() { return {}; },
+    set map(value) { if (value === null) throw new TypeError("Cannot read properties of undefined (reading 'getRootNode')"); },
+  }));
+  h.component.ngOnInit();
+  h.component.property = { latitud: '-31', longitud: '-64' };
+  await h.component.initializeMap({});
+  assert.equal(h.component.mapStatus, 'ready');
+  assert.doesNotThrow(() => h.component.ngOnDestroy());
+  assert.equal(h.isUnsubscribed(), true);
 });
 test('cambiar de propiedad recarga el detalle y desprende el marcador anterior', async () => {
   const markers = [];
@@ -243,6 +398,13 @@ const periods = [
   { fecha_desde: '2026-10-10', fecha_hasta: '2026-10-13', tipo: 'RESERVADA' },
   { fecha_desde: '2026-10-18', fecha_hasta: '2026-10-20', tipo: 'BLOQUEADA' },
 ];
+test('detalle administrativo muestra la modalidad guardada y contempla historial desconocido', () => {
+  const h = reservationHarness();
+  assert.match(h.template, /@if \(admin\)/);
+  assert.match(h.template, /r\.tipo_cobro_aplicado === 'POR_NOCHE' \? 'Por noche'/);
+  assert.match(h.template, /r\.tipo_cobro_aplicado === 'POR_PERSONA' \? 'Por persona y noche' : 'No registrada'/);
+  assert.doesNotMatch(h.template, /r\.propiedad\.tipo_cobro/);
+});
 test('botón de pago bloquea duplicados y muestra la reserva recargada', async () => {
   const h = reservationHarness();
   assert.match(h.template, /\(click\)="admin \? load\(\) : syncPayment\(\)" \[disabled\]="busy"/);
@@ -400,4 +562,35 @@ test('Inicio, catálogo y recuperación usan rutas y flujos distintos', () => {
   assert.match(routes, /path: 'propiedades', loadComponent: \(\) => import\('\.\/catalog'\)/);
   assert.match(authPage, /this\.mode === 'restablecer'/);
   assert.match(authPage, /passwordUpdated: 1/);
+});
+
+test('la navegación inicial espera las rutas y los errores ofrecen recuperación', () => {
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/app/app.ts', import.meta.url), 'utf8');
+  const errorPage = readFileSync(new URL('../src/app/error-page.ts', import.meta.url), 'utf8');
+  assert.match(main, /withEnabledBlockingInitialNavigation\(\)/);
+  assert.match(main, /withPreloading\(PreloadAllModules\)/);
+  assert.match(main, /withNavigationErrorHandler/);
+  assert.match(app, /navigationPending/);
+  assert.match(app, /aria-busy/);
+  assert.match(errorPage, /Reintentar/);
+  assert.match(errorPage, /startsWith\('\/\/'\)/);
+});
+test('la reserva invitada conserva su intención para volver a la propiedad tras iniciar sesión', () => {
+  const catalog = readFileSync(new URL('../src/app/catalog.ts', import.meta.url), 'utf8');
+  const authCore = readFileSync(new URL('../src/app/core.ts', import.meta.url), 'utf8');
+  assert.match(catalog, /localStorage\.setItem\('rentify-intent'/);
+  assert.match(catalog, /routerLink="\/auth\/registro"/);
+  assert.match(authCore, /localStorage\.getItem\('rentify-intent'\)/);
+  assert.match(authCore, /navigate\(\['\/propiedades', data\.propiedad_id\]/);
+});
+
+test('registro y login usan un parámetro de ruta explícito limitado a ambos modos', () => {
+  const routes = readFileSync(new URL('../src/app/routes.ts', import.meta.url), 'utf8');
+  const authPage = readFileSync(new URL('../src/app/auth-pages.ts', import.meta.url), 'utf8');
+  assert.match(routes, /path: 'auth\/:mode'/);
+  assert.match(routes, /canMatch: \[authEntryModeGuard\]/);
+  assert.match(routes, /\['login', 'registro'\]\.includes\(segments\[1\]\.path\)/);
+  assert.match(authPage, /this\.route\.snapshot\.paramMap\.get\('mode'\)/);
+  assert.match(authPage, /mode === 'login' \? 'registro' : 'login'/);
 });

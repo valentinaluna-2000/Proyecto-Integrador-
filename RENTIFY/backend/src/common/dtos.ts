@@ -16,7 +16,7 @@ import {
   IsIn,
 } from 'class-validator';
 import { PartialType, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PropiedadEstado } from './domain';
+import { PropiedadEstado, TipoCobro } from './domain';
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 export class SyncPaymentDto {
   @ApiPropertyOptional()
@@ -99,7 +99,7 @@ export class CancelDto {
 export class PropertyDto {
   @ApiProperty() @Transform(trim) @IsString() @MinLength(1) @MaxLength(120) nombre!: string;
   @ApiProperty() @IsIn(['casa', 'departamento', 'cabaña', 'quinta']) tipo!: string;
-  @ApiProperty() @Transform(trim) @IsString() @MinLength(1) @MaxLength(5000) descripcion!: string;
+  @ApiProperty({ minLength: 20, maxLength: 1000 }) @Transform(trim) @IsString() @MinLength(20) @MaxLength(1000) descripcion!: string;
   @ApiProperty() @Transform(trim) @IsString() @MinLength(1) @MaxLength(250) direccion!: string;
   @ApiProperty() @IsNumber() @Min(-90) @Max(90) latitud!: number;
   @ApiProperty() @IsNumber() @Min(-180) @Max(180) longitud!: number;
@@ -112,6 +112,10 @@ export class PropertyDto {
   @ApiProperty() @IsBoolean() acepta_menores!: boolean;
   @ApiProperty() @IsInt() @Min(1) @Max(36) limite_meses_reserva!: number;
   @ApiProperty() @Matches(/^\d{1,10}(\.\d{1,2})?$/) precio_noche!: string;
+  @ApiPropertyOptional({ enum: TipoCobro, default: TipoCobro.POR_NOCHE })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsEnum(TipoCobro)
+  tipo_cobro?: TipoCobro;
   @ApiProperty() @Matches(/^\d{1,3}(\.\d{1,2})?$/) porcentaje_sena!: string;
   @ApiProperty() @IsEnum(PropiedadEstado) estado!: PropiedadEstado;
 }

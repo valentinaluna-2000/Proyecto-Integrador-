@@ -79,10 +79,11 @@ export async function ensureDemoCoverage(tx: EntityManager, ownerId: number, cli
         fecha_desde: from,
         fecha_hasta: to,
         cantidad_huespedes: Math.min(2, property.capacidad),
+        tipo_cobro_aplicado: property.tipo_cobro,
         fecha_creacion: created.toJSDate(),
         fecha_vencimiento_temporal: created.plus({ minutes: 90 }).toJSDate(),
         estado: scenario.state,
-        ...quote(from, to, property.precio_noche, property.porcentaje_sena),
+        ...quote(from, to, property.precio_noche, property.porcentaje_sena, property.tipo_cobro as import('../common/domain').TipoCobro, Math.min(2, property.capacidad)),
       });
       if (scenario.key === 'CLIENT-CANCEL')
         await tx.save(Cancelacion, {

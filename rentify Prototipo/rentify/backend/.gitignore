@@ -1,7 +1,0 @@
-node_modules
-dist
-coverage
-.env
-uploads/*
-!uploads/.gitkeep
-*.log

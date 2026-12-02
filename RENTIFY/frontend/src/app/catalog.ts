@@ -21,7 +21,7 @@ import { SimpleDatePickerComponent } from './simple-date-picker';
       <form class="search-panel" (ngSubmit)="search()">
         <label class="wide location-field catalog-location-field"
           >¿A dónde vamos?<div class="location-autocomplete">
-            <input name="ubicacion" [(ngModel)]="filters.ubicacion" placeholder="Escribí una ubicación" role="combobox" aria-autocomplete="list" aria-controls="catalog-location-options" [attr.aria-expanded]="locationOpen && locationSuggestions.length > 0" [attr.aria-activedescendant]="activeLocationIndex >= 0 ? 'catalog-location-option-' + activeLocationIndex : null" (focus)="openLocationSuggestions()" (input)="onLocationInput()" (keydown)="onLocationKeydown($event)" />
+            <input name="ubicacion" [(ngModel)]="filters.ubicacion" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Escribí una ubicación" role="combobox" aria-autocomplete="list" aria-controls="catalog-location-options" [attr.aria-expanded]="locationOpen && locationSuggestions.length > 0" [attr.aria-activedescendant]="activeLocationIndex >= 0 ? 'catalog-location-option-' + activeLocationIndex : null" (focus)="openLocationSuggestions()" (input)="onLocationInput()" (keydown)="onLocationKeydown($event)" />
             @if (filters.ubicacion) {
               <button type="button" class="location-clear" aria-label="Limpiar ubicación" (mousedown)="$event.preventDefault()" (click)="clearLocation()">×</button>
             }
@@ -36,8 +36,7 @@ import { SimpleDatePickerComponent } from './simple-date-picker';
         ><div class="catalog-date-range">
           <app-simple-date-picker [valor]="dateValue('fecha_desde')" [min]="today" [mostrarAnio]="true" etiquetaAccesible="Ingreso" (fechaElegida)="onCheckInChange($event)" />
           <app-simple-date-picker [valor]="dateValue('fecha_hasta')" [min]="minCheckOut" [mesInicial]="dateMonth('fecha_desde')" [mostrarAnio]="true" etiquetaAccesible="Egreso" (fechaElegida)="onCheckOutChange($event)" />
-        </div>
-        ><label class="catalog-guests-field"
+        </div><label class="catalog-guests-field"
           >Huéspedes<input
             name="capacidad"
             type="number"
@@ -45,8 +44,8 @@ import { SimpleDatePickerComponent } from './simple-date-picker';
             [(ngModel)]="filters.capacidad"
             placeholder="2" /></label
         ><button class="catalog-search-button" [disabled]="loading">Buscar <span>↗</span></button>
-        <details class="filter-details">
-          <summary>Más filtros</summary>
+        <details class="filter-details" (click)="$event.stopPropagation()">
+          <summary (click)="$event.stopPropagation()">Más filtros</summary>
           <div class="filters-extra">
             <label class="price-field"
               >Precio mínimo<div class="price-field__control">
@@ -426,7 +425,7 @@ export class CatalogComponent implements OnInit {
           </section>
         </div>
         <aside class="booking-card">
-          <strong class="price">{{ money(p.precio_noche) }} <small>/ noche</small></strong>
+          <strong class="price">{{ money(p.precio_noche) }} <small>{{ p.tipo_cobro === 'POR_PERSONA' ? '/ persona / noche' : '/ noche' }}</small></strong>
           <p class="muted small">Elegí ingreso y egreso directamente en el calendario.</p>
           <form #bookingForm="ngForm" (ngSubmit)="bookingForm.valid && reserve()">
             <app-availability-calendar
@@ -452,10 +451,10 @@ export class CatalogComponent implements OnInit {
                 }}
               </p>
             }
-            @if (nights > 0) {
+            @if (validQuote) {
               <dl class="costs">
                 <div>
-                  <dt>{{ nights }} noches</dt>
+                  <dt>{{ money(p.precio_noche) }} × {{ p.tipo_cobro === 'POR_PERSONA' ? guests + (guests === 1 ? ' persona × ' : ' personas × ') : '' }}{{ nights }} {{ nights === 1 ? 'noche' : 'noches' }}</dt>
                   <dd>{{ money(total) }}</dd>
                 </div>
                 <div>
@@ -467,6 +466,11 @@ export class CatalogComponent implements OnInit {
             <button class="full" [disabled]="busy || bookingForm.invalid || !calendarReady || !from || !to || available !== true">
               {{ busy ? 'Procesando…' : 'Reservar mi estadía' }} ↗
             </button>
+            @if (needsRegistration) {
+              <p class="small center registration-prompt" role="status">
+                Para reservar, <a routerLink="/auth/registro">creá una cuenta</a> y luego iniciá sesión.
+              </p>
+            }
             <p class="small muted center">
               Tenés 1 h 30 min para pagar la seña desde que creás la reserva.
             </p>
@@ -493,6 +497,7 @@ export class DetailComponent implements OnInit, OnDestroy {
   property?: Property;
   loading = true;
   busy = false;
+  needsRegistration = false;
   error = '';
   success = '';
   from = '';
@@ -507,9 +512,24 @@ export class DetailComponent implements OnInit, OnDestroy {
   private removeMapFailureListener?: () => void;
   private routeSubscription?: { unsubscribe(): void };
   private propertyVersion = 0;
-  propertyTypeLabel(type: string) {
-    return type ? type.charAt(0).toUpperCase() + type.slice(1).toLowerCase() : '';
+  private releaseMapMarker(marker = this.mapMarker) {
+    if (!marker) return;
+    if (marker === this.mapMarker) this.mapMarker = undefined;
+    try {
+      marker.map = null;
+    } catch {
+      // Google Maps can throw while detaching a marker after its host element is removed.
+    }
   }
+  propertyTypeLabel(type: string) {
+    const labels: Record<string, string> = {
+      cabaña: 'CABAÑA',
+      quinta: 'QUINTA',
+      departamento: 'DEPARTAMENTO',
+      casa: 'CASA',
+    };
+    const normalizedType = type?.trim().toLocaleLowerCase('es');
+    return normalizedType ? labels[normalizedType] || normalizedType.toLocaleUpperCase('es') : '';  }
   money = money;
   get nights() {
     return this.from && this.to
@@ -517,7 +537,16 @@ export class DetailComponent implements OnInit, OnDestroy {
       : 0;
   }
   get total() {
-    return new Decimal(this.property?.precio_noche || 0).mul(this.nights).toFixed(2);
+    return new Decimal(this.property?.precio_noche || 0).mul(this.nights).mul(this.property?.tipo_cobro === 'POR_PERSONA' ? this.guests : 1).toFixed(2);
+  }
+  get validQuote() {
+    const validDate = (value: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const time = Date.parse(value);
+      return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+    };
+    return !!this.property && Number.isInteger(this.guests) && this.guests >= 1 && this.guests <= this.property.capacidad &&
+      validDate(this.from) && validDate(this.to) && Number.isFinite(this.nights) && this.nights > 0;
   }
   get deposit() {
     return new Decimal(this.total)
@@ -538,8 +567,7 @@ export class DetailComponent implements OnInit, OnDestroy {
     const version = ++this.propertyVersion;
     this.mapVersion++;
     this.removeMapFailureListener?.();
-    if (this.mapMarker) this.mapMarker.map = null;
-    this.mapMarker = undefined;
+    this.releaseMapMarker();
     this.property = undefined;
     this.available = null;
     this.calendarReady = false;
@@ -559,19 +587,18 @@ export class DetailComponent implements OnInit, OnDestroy {
   }
   async initializeMap(element: HTMLElement) {
     const version = ++this.mapVersion;
-    if (this.mapMarker) this.mapMarker.map = null;
-    this.mapMarker = undefined;
+    this.releaseMapMarker();
     const position = coordinates(this.property?.latitud, this.property?.longitud);
     if (!position || !this.auth.mapsJavascriptKey) { this.mapStatus = 'unavailable'; return; }
     this.removeMapFailureListener?.();
     this.removeMapFailureListener = onMapFailure(() => {
       this.mapVersion++;
-      if (this.mapMarker) this.mapMarker.map = null;
+      this.releaseMapMarker();
       this.mapStatus = 'unavailable';
     });
     try {
       const marker = await createPropertyMap(element, position, this.auth.mapsJavascriptKey);
-      if (version !== this.mapVersion) { marker.map = null; return; }
+      if (version !== this.mapVersion) { this.releaseMapMarker(marker); return; }
       this.mapMarker = marker;
       this.mapStatus = 'ready';
     } catch {
@@ -583,7 +610,7 @@ export class DetailComponent implements OnInit, OnDestroy {
     this.routeSubscription?.unsubscribe();
     this.mapVersion++;
     this.removeMapFailureListener?.();
-    if (this.mapMarker) this.mapMarker.map = null;
+    this.releaseMapMarker();
   }
   resetAvailability() {
     this.available = null;
@@ -631,9 +658,10 @@ export class DetailComponent implements OnInit, OnDestroy {
     };
     if (!this.auth.user()) {
       localStorage.setItem('rentify-intent', JSON.stringify(data));
-      await this.router.navigateByUrl('/auth/login');
+      this.needsRegistration = true;
       return;
     }
+    this.needsRegistration = false;
     this.busy = true;
     this.error = '';
     try {

@@ -1,19 +1,26 @@
-import { AfterViewInit, Component, Directive, ElementRef, HostListener, inject, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, Directive, DoCheck, ElementRef, HostListener, inject, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { Api, Auth, Page, Property, message, money, dateLabel } from './core';
 import { StatusComponent } from './shared';
 import { SimpleDatePickerComponent } from './simple-date-picker';
+import { TimePickerComponent } from './time-picker';
 import { createLocationSelector, numericCoordinates, onMapFailure, Coordinates } from './google-maps';
 
 @Directive({ selector: 'textarea.expanding-textarea', standalone: true })
-export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
+export class ExpandingTextareaDirective implements AfterViewInit, DoCheck, OnDestroy {
   private observer?: ResizeObserver;
+  private lastValue = '';
   constructor(private element: ElementRef<HTMLTextAreaElement>) {}
   ngAfterViewInit() {
     this.resize();
+    requestAnimationFrame(() => this.resize());
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(this.element.nativeElement);
+  }
+  ngDoCheck() {
+    const value = this.element.nativeElement.value;
+    if (value !== this.lastValue) this.resize();
   }
   @HostListener('input') onInput() {
     this.resize();
@@ -23,6 +30,7 @@ export class ExpandingTextareaDirective implements AfterViewInit, OnDestroy {
   }
   private resize() {
     const textarea = this.element.nativeElement;
+    this.lastValue = textarea.value;
     textarea.style.height = '47px';
     textarea.style.height = `${Math.max(47, textarea.scrollHeight)}px`;
   }
@@ -603,7 +611,7 @@ export class ReportsComponent implements OnInit {
           <tr>
             <th>Alojamiento</th>
             <th>Capacidad</th>
-            <th>Precio / noche</th>
+            <th>Tarifa publicada</th>
             <th>Seña</th>
             <th>Estado</th>
             <th>Gestión</th>
@@ -619,7 +627,7 @@ export class ReportsComponent implements OnInit {
                 </span>
               </td>
               <td>{{ p.capacidad }} personas</td>
-              <td>{{ money(p.precio_noche) }}</td>
+              <td>{{ money(p.precio_noche) }} {{ p.tipo_cobro === 'POR_PERSONA' ? '/ persona / noche' : '/ noche' }}</td>
               <td>{{ p.porcentaje_sena }}%</td>
               <td>
                 <span class="badge" [attr.data-state]="p.estado">{{ p.estado === 'ACTIVA' ? 'Activa' : 'Inactiva' }}</span>
@@ -680,7 +688,7 @@ export class AdminPropertiesComponent implements OnInit {
 }
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, StatusComponent, SimpleDatePickerComponent, ExpandingTextareaDirective],
+  imports: [FormsModule, RouterLink, StatusComponent, SimpleDatePickerComponent, TimePickerComponent, ExpandingTextareaDirective],
   template: `<div class="page property-editor-page" [class.property-editor-page--create]="!id">
     <a routerLink="/admin/propiedades" class="back">← Propiedades</a>
     <h1>{{ id ? 'Editar propiedad' : 'Nuevo lugar, nuevas historias' }}</h1>
@@ -702,15 +710,15 @@ export class AdminPropertiesComponent implements OnInit {
             >
           </div>
           <label
-            >Descripción<textarea
+            >Descripción (obligatoria)<textarea
               name="descripcion"
               [(ngModel)]="data.descripcion"
               required
-              minlength="1"
-              maxlength="5000"
+              minlength="20"
+              maxlength="1000"
               rows="1"
               class="expanding-textarea"
-            ></textarea></label
+            ></textarea><span class="small muted">Entre 20 y 1000 caracteres.</span></label
           ><label
             >Dirección<textarea name="direccion" [(ngModel)]="data.direccion" required minlength="1" maxlength="250" rows="1" class="expanding-textarea"></textarea></label>
           <div class="form-grid">
@@ -775,20 +783,8 @@ export class AdminPropertiesComponent implements OnInit {
                 max="36"
                 [(ngModel)]="data.limite_meses_reserva"
                 required /></label
-            ><label class="time-picker-label" (click)="openTimePicker($event)"
-              >Hora de ingreso<input
-                name="checkin"
-                type="time"
-                [(ngModel)]="data.hora_checkin"
-                required /></label
-            ><label class="time-picker-label" (click)="openTimePicker($event)"
-              >Hora de egreso<input
-                name="checkout"
-                type="time"
-                [(ngModel)]="data.hora_checkout"
-                required
-                [min]="checkoutMinimum"
-            /></label>
+            ><app-time-picker name="checkin" label="Hora de ingreso" [(ngModel)]="data.hora_checkin" required />
+            <app-time-picker name="checkout" label="Hora de egreso" [(ngModel)]="data.hora_checkout" required [min]="checkoutMinimum" />
           </div>
           <div class="inline">
             <label class="checkbox"
@@ -801,10 +797,24 @@ export class AdminPropertiesComponent implements OnInit {
           </div>
           <h3>Precio y disponibilidad</h3>
           <div class="form-grid">
-            <label>Precio por noche (ARS)
+            <fieldset class="charge-type">
+              <legend>Modalidad de cobro</legend>
+              <div class="input-affix charge-type__options">
+                <label class="checkbox"><input type="radio" name="tipo_cobro" [(ngModel)]="data.tipo_cobro" value="POR_NOCHE" required /> Por noche</label>
+                <label class="checkbox"><input type="radio" name="tipo_cobro" [(ngModel)]="data.tipo_cobro" value="POR_PERSONA" required /> Por persona y noche</label>
+              </div>
+            </fieldset>
+            <label>{{ data.tipo_cobro === 'POR_PERSONA' ? 'Precio por persona y noche (ARS)' : 'Precio por noche (ARS)' }}
               <span class="input-affix">
                 <span aria-hidden="true">$</span>
-                <input name="precio" type="number" min="0.01" step="0.01" [(ngModel)]="data.precio_noche" required />
+                <input
+                  name="precio"
+                  type="text"
+                  inputmode="decimal"
+                  [ngModel]="priceDisplay"
+                  (ngModelChange)="onPriceInput($event)"
+                  pattern="(?=.*[1-9])(?:\\d+|\\d{1,3}(?:\\.\\d{3})+)(?:,\\d{1,2})?"
+                  required />
               </span>
             </label>
             <label>Seña (%)
@@ -940,9 +950,11 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
     acepta_menores: true,
     limite_meses_reserva: 12,
     precio_noche: '50000',
+    tipo_cobro: 'POR_NOCHE',
     porcentaje_sena: '30',
     estado: 'ACTIVA',
   };
+  priceDisplay = '50.000';
   images: any[] = [];
   pendingImages: File[] = [];
   blocks: any[] = [];
@@ -997,22 +1009,6 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
   get checkoutMinimum() {
     return this.data['hora_checkin'] >= '12:00' ? '00:00' : this.data['hora_checkin'];
   }
-  openTimePicker(event: MouseEvent) {
-    event.preventDefault();
-    event.stopPropagation();
-    const input = (event.currentTarget as HTMLLabelElement).querySelector<HTMLInputElement>('input[type="time"]');
-    if (!input) return;
-    const picker = input as HTMLInputElement & { showPicker?: () => void };
-    if (picker.showPicker) {
-      try {
-        picker.showPicker();
-        return;
-      } catch {
-        // Keep the native control focused when the browser blocks the picker.
-      }
-    }
-    input.focus();
-  }
   async ngOnInit() {
     if (this.id) {
       this.loading = true;
@@ -1029,6 +1025,7 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
     const p = await this.api.request<Property>(`/admin/properties/${this.id}`);
     this.images = p.imagenes;
     for (const key of Object.keys(this.data)) this.data[key] = (p as any)[key];
+    this.priceDisplay = this.formatPriceDisplay(this.data['precio_noche']);
     this.data['latitud'] = Number(p.latitud);
     this.data['longitud'] = Number(p.longitud);
     this.mapVisible = true;
@@ -1049,6 +1046,7 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
   }
   save() {
     return this.action(async () => {
+      if (!this.numericLocation) throw new Error('Ingresá una ubicación válida.');
       const isNew = !this.id;
       const body = {
         ...this.data,
@@ -1072,6 +1070,37 @@ export class PropertyEditorComponent implements OnInit, OnDestroy {
         this.createdDuringThisSession = false;
       }
     });
+  }
+  onPriceInput(value: string) {
+    const input = document.activeElement instanceof HTMLInputElement ? document.activeElement : undefined;
+    const cursor = input?.selectionStart ?? value.length;
+    const digitsBeforeCursor = value.slice(0, cursor).replace(/\D/g, '').length;
+    const decimalBeforeCursor = value.slice(0, cursor).includes(',');
+    const commaIndex = value.indexOf(',');
+    const integerPart = (commaIndex < 0 ? value : value.slice(0, commaIndex)).replace(/\D/g, '');
+    const decimalPart = commaIndex < 0 ? '' : value.slice(commaIndex + 1).replace(/\D/g, '').slice(0, 2);
+    const hasDecimalSeparator = commaIndex >= 0;
+    const formattedInteger = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    const formatted = formattedInteger + (hasDecimalSeparator ? `,${decimalPart}` : '');
+    this.priceDisplay = formatted;
+    this.data['precio_noche'] = integerPart + (decimalPart ? `.${decimalPart}` : '');
+    if (input) {
+      input.value = formatted;
+      let nextCursor = 0;
+      let digits = 0;
+      while (nextCursor < formatted.length && digits < digitsBeforeCursor) {
+        if (/\d/.test(formatted[nextCursor])) digits++;
+        nextCursor++;
+      }
+      const formattedCommaIndex = formatted.indexOf(',');
+      if (decimalBeforeCursor && formattedCommaIndex >= 0) nextCursor = Math.max(nextCursor, formattedCommaIndex + 1);
+      input.setSelectionRange(nextCursor, nextCursor);
+    }
+  }
+  private formatPriceDisplay(value: unknown) {
+    const [integerPart = '', decimalPart] = String(value ?? '').replace(',', '.').split('.');
+    const formattedInteger = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return decimalPart === undefined ? formattedInteger : `${formattedInteger},${decimalPart}`;
   }
   upload(event: Event) {
     const input = event.target as HTMLInputElement;
