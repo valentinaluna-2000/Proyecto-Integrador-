@@ -54,7 +54,9 @@ describe('Reglas de reservas y dinero', () => {
   test('cancelación respeta 72 horas y zona Córdoba', () => {
     const now = DateTime.fromISO('2027-01-01T15:00:00', { zone: 'America/Argentina/Cordoba' });
     expect(() => validateCancellation('2027-01-04', '15:00:00', false, actor, now)).not.toThrow();
-    expect(() => validateCancellation('2027-01-04', '14:59:00', false, actor, now)).toThrow();
+    expect(validateCancellation('2027-01-04', '14:59:00', false, actor, now)).toBe(true);
+    expect(validateCancellation('2027-01-04', '15:00:00', false, actor, now)).toBe(false);
+    expect(() => validateCancellation('2027-01-04', '14:59:00', false, { ...actor, role: Rol.ADMINISTRADOR }, now)).toThrow();
     expect(() => validateCancellation('2027-01-02', '15:00:00', true, actor, now)).toThrow();
     expect(() =>
       validateCancellation(

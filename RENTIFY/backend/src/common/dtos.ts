@@ -95,6 +95,10 @@ export class CancelDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   es_excepcional?: boolean;
+  @ApiPropertyOptional()
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  acepta_perdida_sena?: boolean;
 }
 export class PropertyDto {
   @ApiProperty() @Transform(trim) @IsString() @MinLength(1) @MaxLength(120) nombre!: string;

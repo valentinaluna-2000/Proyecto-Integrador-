@@ -398,6 +398,36 @@ const periods = [
   { fecha_desde: '2026-10-10', fecha_hasta: '2026-10-13', tipo: 'RESERVADA' },
   { fecha_desde: '2026-10-18', fecha_hasta: '2026-10-20', tipo: 'BLOQUEADA' },
 ];
+function cancellationReservation(hoursFromNow) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Argentina/Cordoba', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(Date.now() + hoursFromNow * 3600000)).map((part) => [part.type, part.value]));
+  return { estado: 'CONFIRMADA', fecha_desde: `${parts.year}-${parts.month}-${parts.day}`,
+    propiedad: { hora_checkin: `${parts.hour}:${parts.minute}:${parts.second}` } };
+}
+test('cancelación tardía exige advertencia y confirmación explícita', async () => {
+  const h = reservationHarness(); h.component.r = cancellationReservation(24); h.component.reason = 'Cambio de planes';
+  await h.component.cancel();
+  assert.equal(h.component.lateConfirmation, true);
+  assert.equal(h.calls.length, 0);
+  assert.match(h.template, /Cancelar igualmente/);
+  assert.match(h.template, /no será devuelta/);
+  h.component.lateConfirmation = false;
+  assert.equal(h.calls.length, 0);
+  await h.component.cancel(); await h.component.cancel(true);
+  const call = h.calls.find(([path]) => path.endsWith('/cancel'));
+  assert.equal(call[1], 'POST'); assert.equal(call[2].acepta_perdida_sena, true);
+});
+test('cancelación con más de 72 horas no exige advertencia; estadía iniciada se rechaza', async () => {
+  const normal = reservationHarness(); normal.component.r = cancellationReservation(96);
+  await normal.component.cancel();
+  assert.equal(normal.component.lateConfirmation, false);
+  assert.equal(normal.calls.filter(([path]) => path.endsWith('/cancel')).length, 1);
+  const started = reservationHarness(); started.component.r = cancellationReservation(-1);
+  await started.component.cancel();
+  assert.match(started.component.error, /iniciada/); assert.equal(started.calls.length, 0);
+});
 test('detalle administrativo muestra la modalidad guardada y contempla historial desconocido', () => {
   const h = reservationHarness();
   assert.match(h.template, /@if \(admin\)/);

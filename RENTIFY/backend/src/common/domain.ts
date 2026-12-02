@@ -88,6 +88,8 @@ export function validateCancellation(
   if (start <= now) throw new BadRequestException('No se puede cancelar una reserva iniciada.');
   if (exceptional && actor.role !== Rol.ADMINISTRADOR)
     throw new BadRequestException('La cancelación excepcional requiere un administrador.');
-  if (!exceptional && start.diff(now, 'hours').hours < 72)
+  const late = start.diff(now, 'hours').hours < 72;
+  if (actor.role === Rol.ADMINISTRADOR && !exceptional && late)
     throw new BadRequestException('La cancelación requiere al menos 72 horas de anticipación.');
+  return actor.role === Rol.CLIENTE && late;
 }

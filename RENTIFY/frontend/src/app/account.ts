@@ -192,7 +192,7 @@ export class ReservationsComponent implements OnInit {
           <details class="cancel">
             <summary>Cancelar reserva</summary>
             <p class="small muted">
-              Hasta 72 horas antes del ingreso. No se puede cancelar una estadía iniciada.
+              {{ admin ? 'Hasta 72 horas antes del ingreso. No se puede cancelar una estadía iniciada.' : 'Podés cancelar antes del ingreso. Con menos de 72 horas no se devuelve la seña abonada.' }}
             </p>
             <form #cancelForm="ngForm" (ngSubmit)="cancelForm.valid && cancel()">
               <label
@@ -210,7 +210,16 @@ export class ReservationsComponent implements OnInit {
                   excepcional</label
                 >
               }
-              <button class="danger" [disabled]="busy || cancelForm.invalid">Confirmar cancelación</button>
+              @if (lateConfirmation && !admin) {
+                <div class="notice" role="alert">
+                  <strong>Cancelación con menos de 72 horas</strong>
+                  <p>Faltan menos de 72 horas para el ingreso. Podés cancelar la reserva, pero la seña abonada no será devuelta.</p>
+                  <button type="button" class="secondary" [disabled]="busy" (click)="lateConfirmation = false">Volver</button>
+                  <button type="button" class="danger" [disabled]="busy || cancelForm.invalid" (click)="cancel(true)">Cancelar igualmente</button>
+                </div>
+              } @else {
+                <button class="danger" [disabled]="busy || cancelForm.invalid">Confirmar cancelación</button>
+              }
             </form>
           </details>
         }
@@ -232,6 +241,7 @@ export class ReservationDetailComponent implements OnInit, OnDestroy {
   success = '';
   reason = '';
   exceptional = false;
+  lateConfirmation = false;
   paymentId?: string;
   remaining = 0;
   timer?: ReturnType<typeof setInterval>;
@@ -301,19 +311,44 @@ export class ReservationDetailComponent implements OnInit, OnDestroy {
       this.busy = false;
     }
   }
-  async cancel() {
+  private checkinTime(): number {
+    const from = this.r?.fecha_desde;
+    const time = this.r?.propiedad?.hora_checkin;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{2}:\d{2}(?::\d{2})?$/.test(time || '')) return NaN;
+    const [year, month, day] = from.split('-').map(Number);
+    const [hour, minute, second = 0] = time.split(':').map(Number);
+    const wall = Date.UTC(year, month - 1, day, hour, minute, second);
+    const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Argentina/Cordoba', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+    let instant = wall;
+    for (let i = 0; i < 2; i++) {
+      const parts = Object.fromEntries(formatter.formatToParts(new Date(instant)).map((part) => [part.type, Number(part.value)]));
+      const represented = Date.UTC(parts['year'], parts['month'] - 1, parts['day'], parts['hour'], parts['minute'], parts['second']);
+      instant += wall - represented;
+    }
+    return instant;
+  }
+  async cancel(confirmedLate = false) {
+    if (this.busy) return;
+    if (!this.admin) {
+      const start = this.checkinTime();
+      if (!Number.isFinite(start)) { this.error = 'No se pudo determinar la hora de ingreso.'; return; }
+      if (start <= Date.now()) { this.error = 'No se puede cancelar una reserva iniciada.'; this.lateConfirmation = false; return; }
+      if (start - Date.now() < 72 * 60 * 60 * 1000 && !confirmedLate) { this.lateConfirmation = true; return; }
+    }
     this.busy = true;
     this.error = '';
     try {
       await this.api.request(
         `${this.admin ? '/admin' : ''}/reservations/${this.id}/cancel`,
         'POST',
-        { motivo: this.reason, es_excepcional: this.exceptional },
+        { motivo: this.reason, es_excepcional: this.exceptional, ...(!this.admin && confirmedLate ? { acepta_perdida_sena: true } : {}) },
       );
+      this.lateConfirmation = false;
       this.success = 'La reserva fue cancelada.';
       await this.load();
     } catch (e) {
       this.error = message(e);
+      if (!this.admin && this.error.includes('Confirmá que aceptás')) this.lateConfirmation = true;
     } finally {
       this.busy = false;
     }
