@@ -1,5 +1,14 @@
-import { Component, inject } from '@angular/core';
-import { RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
+import { Component, inject, signal } from '@angular/core';
+import {
+  NavigationCancel,
+  NavigationEnd,
+  NavigationError,
+  NavigationStart,
+  Router,
+  RouterOutlet,
+  RouterLink,
+  RouterLinkActive,
+} from '@angular/router';
 import { Auth } from './core';
 
 @Component({
@@ -40,7 +49,10 @@ import { Auth } from './core';
         <a routerLink="/admin/reportes" routerLinkActive="active">Reportes</a>
       </nav>
     </aside>
-    <div class="admin-main"><main><router-outlet /></main></div>
+    <div class="admin-main"><main [attr.aria-busy]="navigationPending()">
+      @if (navigationPending()) { <div class="notice route-navigation-status" role="status"><span class="spinner"></span>Estamos cargando esta pantalla…</div> }
+      <router-outlet />
+    </main></div>
   </div>
 } @else {
   <header class="public-header">
@@ -62,7 +74,10 @@ import { Auth } from './core';
       }
     </div>
   </header>
-  <main><router-outlet /></main>
+  <main [attr.aria-busy]="navigationPending()">
+    @if (navigationPending()) { <div class="notice route-navigation-status" role="status"><span class="spinner"></span>Estamos cargando esta pantalla…</div> }
+    <router-outlet />
+  </main>
   <footer>
     <div class="footer-brand-group">
       <a routerLink="/" class="brand footer-brand" aria-label="Rentify inicio"><img src="/branding/rentify-house-mark.webp" alt="" /></a>
@@ -82,5 +97,18 @@ import { Auth } from './core';
 })
 export class AppComponent {
   auth = inject(Auth);
+  private router = inject(Router);
+  navigationPending = signal(false);
   year = new Date().getFullYear();
+
+  constructor() {
+    this.router.events.subscribe((event) => {
+      if (event instanceof NavigationStart) this.navigationPending.set(true);
+      else if (
+        event instanceof NavigationEnd ||
+        event instanceof NavigationCancel ||
+        event instanceof NavigationError
+      ) this.navigationPending.set(false);
+    });
+  }
 }

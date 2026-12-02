@@ -6,7 +6,15 @@ import {
   provideZoneChangeDetection,
   LOCALE_ID,
 } from '@angular/core';
-import { provideRouter, withInMemoryScrolling } from '@angular/router';
+import {
+  PreloadAllModules,
+  Router,
+  provideRouter,
+  withEnabledBlockingInitialNavigation,
+  withInMemoryScrolling,
+  withNavigationErrorHandler,
+  withPreloading,
+} from '@angular/router';
 import { registerLocaleData } from '@angular/common';
 import es from '@angular/common/locales/es-AR';
 import { AppComponent } from './app/app';
@@ -20,6 +28,17 @@ bootstrapApplication(AppComponent, {
     provideRouter(
       routes,
       withInMemoryScrolling({ scrollPositionRestoration: 'enabled', anchorScrolling: 'enabled' }),
+      withEnabledBlockingInitialNavigation(),
+      withPreloading(PreloadAllModules),
+      withNavigationErrorHandler((navigationError) => {
+        const router = inject(Router);
+        const failedPath = navigationError.url.split('?')[0].split('#')[0];
+        if (failedPath === '/error/500') return;
+        console.error('No se pudo activar una ruta de Rentify.', navigationError.error);
+        return router.createUrlTree(['/error/500'], {
+          queryParams: { retry: failedPath },
+        });
+      }),
     ),
     provideAppInitializer(() => inject(Auth).init()),
   ],
