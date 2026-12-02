@@ -15,10 +15,16 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
       </svg>
       <h1 id="error-title">{{ code === 500 ? 'Algo salió mal' : 'Oops!' }}</h1>
       <p>{{ code === 500 ? 'Tuvimos un problema interno. Intentá nuevamente en unos minutos.' : 'No pudimos encontrar esta página.' }}</p>
-      <a class="button" routerLink="/">Volver al inicio</a>
+      @if (retryUrl) { <a class="button secondary" [routerLink]="retryUrl">Reintentar</a> }
+      <a class="text-link" routerLink="/">Volver al inicio</a>
     </div>
   </section>`,
 })
 export class ErrorPageComponent {
-  code = inject(ActivatedRoute).snapshot.data['code'] === 500 ? 500 : 404;
+  private route = inject(ActivatedRoute);
+  code = this.route.snapshot.data['code'] === 500 ? 500 : 404;
+  private retryTarget = this.route.snapshot.queryParamMap.get('retry');
+  retryUrl = this.retryTarget?.startsWith('/') && !this.retryTarget.startsWith('//')
+    ? this.retryTarget
+    : null;
 }

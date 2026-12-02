@@ -551,3 +551,24 @@ test('Inicio, catálogo y recuperación usan rutas y flujos distintos', () => {
   assert.match(authPage, /this\.mode === 'restablecer'/);
   assert.match(authPage, /passwordUpdated: 1/);
 });
+
+test('la navegación inicial espera las rutas y los errores ofrecen recuperación', () => {
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../src/app/app.ts', import.meta.url), 'utf8');
+  const errorPage = readFileSync(new URL('../src/app/error-page.ts', import.meta.url), 'utf8');
+  assert.match(main, /withEnabledBlockingInitialNavigation\(\)/);
+  assert.match(main, /withPreloading\(PreloadAllModules\)/);
+  assert.match(main, /withNavigationErrorHandler/);
+  assert.match(app, /navigationPending/);
+  assert.match(app, /aria-busy/);
+  assert.match(errorPage, /Reintentar/);
+  assert.match(errorPage, /startsWith\('\/\/'\)/);
+});
+test('la reserva invitada conserva su intención para volver a la propiedad tras iniciar sesión', () => {
+  const catalog = readFileSync(new URL('../src/app/catalog.ts', import.meta.url), 'utf8');
+  const authCore = readFileSync(new URL('../src/app/core.ts', import.meta.url), 'utf8');
+  assert.match(catalog, /localStorage\.setItem\('rentify-intent'/);
+  assert.match(catalog, /routerLink="\/auth\/registro"/);
+  assert.match(authCore, /localStorage\.getItem\('rentify-intent'\)/);
+  assert.match(authCore, /navigate\(\['\/propiedades', data\.propiedad_id\]/);
+});
