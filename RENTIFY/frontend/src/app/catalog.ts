@@ -512,6 +512,15 @@ export class DetailComponent implements OnInit, OnDestroy {
   private removeMapFailureListener?: () => void;
   private routeSubscription?: { unsubscribe(): void };
   private propertyVersion = 0;
+  private releaseMapMarker(marker = this.mapMarker) {
+    if (!marker) return;
+    if (marker === this.mapMarker) this.mapMarker = undefined;
+    try {
+      marker.map = null;
+    } catch {
+      // Google Maps can throw while detaching a marker after its host element is removed.
+    }
+  }
   propertyTypeLabel(type: string) {
     const labels: Record<string, string> = {
       cabaña: 'CABAÑA',
@@ -558,8 +567,7 @@ export class DetailComponent implements OnInit, OnDestroy {
     const version = ++this.propertyVersion;
     this.mapVersion++;
     this.removeMapFailureListener?.();
-    if (this.mapMarker) this.mapMarker.map = null;
-    this.mapMarker = undefined;
+    this.releaseMapMarker();
     this.property = undefined;
     this.available = null;
     this.calendarReady = false;
@@ -579,19 +587,18 @@ export class DetailComponent implements OnInit, OnDestroy {
   }
   async initializeMap(element: HTMLElement) {
     const version = ++this.mapVersion;
-    if (this.mapMarker) this.mapMarker.map = null;
-    this.mapMarker = undefined;
+    this.releaseMapMarker();
     const position = coordinates(this.property?.latitud, this.property?.longitud);
     if (!position || !this.auth.mapsJavascriptKey) { this.mapStatus = 'unavailable'; return; }
     this.removeMapFailureListener?.();
     this.removeMapFailureListener = onMapFailure(() => {
       this.mapVersion++;
-      if (this.mapMarker) this.mapMarker.map = null;
+      this.releaseMapMarker();
       this.mapStatus = 'unavailable';
     });
     try {
       const marker = await createPropertyMap(element, position, this.auth.mapsJavascriptKey);
-      if (version !== this.mapVersion) { marker.map = null; return; }
+      if (version !== this.mapVersion) { this.releaseMapMarker(marker); return; }
       this.mapMarker = marker;
       this.mapStatus = 'ready';
     } catch {
@@ -603,7 +610,7 @@ export class DetailComponent implements OnInit, OnDestroy {
     this.routeSubscription?.unsubscribe();
     this.mapVersion++;
     this.removeMapFailureListener?.();
-    if (this.mapMarker) this.mapMarker.map = null;
+    this.releaseMapMarker();
   }
   resetAvailability() {
     this.available = null;

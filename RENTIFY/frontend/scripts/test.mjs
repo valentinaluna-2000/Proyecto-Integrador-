@@ -336,6 +336,18 @@ test('detalle desprende marcador anterior y descarta inicializaciones tras destr
   h.component.ngOnDestroy(); pendingResolve(); await pending;
   assert.equal(markers[1].map, null);
 });
+test('detalle permite navegar aunque Google Maps falle al desprender un marcador', async () => {
+  const h = mapDetailHarness(async () => ({
+    get map() { return {}; },
+    set map(value) { if (value === null) throw new TypeError("Cannot read properties of undefined (reading 'getRootNode')"); },
+  }));
+  h.component.ngOnInit();
+  h.component.property = { latitud: '-31', longitud: '-64' };
+  await h.component.initializeMap({});
+  assert.equal(h.component.mapStatus, 'ready');
+  assert.doesNotThrow(() => h.component.ngOnDestroy());
+  assert.equal(h.isUnsubscribed(), true);
+});
 test('cambiar de propiedad recarga el detalle y desprende el marcador anterior', async () => {
   const markers = [];
   const h = mapDetailHarness(async () => { const marker = { map: {} }; markers.push(marker); return marker; });
@@ -571,4 +583,14 @@ test('la reserva invitada conserva su intención para volver a la propiedad tras
   assert.match(catalog, /routerLink="\/auth\/registro"/);
   assert.match(authCore, /localStorage\.getItem\('rentify-intent'\)/);
   assert.match(authCore, /navigate\(\['\/propiedades', data\.propiedad_id\]/);
+});
+
+test('registro y login usan un parámetro de ruta explícito limitado a ambos modos', () => {
+  const routes = readFileSync(new URL('../src/app/routes.ts', import.meta.url), 'utf8');
+  const authPage = readFileSync(new URL('../src/app/auth-pages.ts', import.meta.url), 'utf8');
+  assert.match(routes, /path: 'auth\/:mode'/);
+  assert.match(routes, /canMatch: \[authEntryModeGuard\]/);
+  assert.match(routes, /\['login', 'registro'\]\.includes\(segments\[1\]\.path\)/);
+  assert.match(authPage, /this\.route\.snapshot\.paramMap\.get\('mode'\)/);
+  assert.match(authPage, /mode === 'login' \? 'registro' : 'login'/);
 });
