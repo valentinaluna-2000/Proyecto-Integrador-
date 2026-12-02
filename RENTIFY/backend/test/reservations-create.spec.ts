@@ -50,6 +50,7 @@ describe('ReservationsService.create', () => {
     limite_meses_reserva: 6,
     precio_noche: '10000.00',
     porcentaje_sena: '30',
+    tipo_cobro: 'POR_NOCHE',
   };
 
   let service: ReservationsService;
@@ -111,7 +112,7 @@ describe('ReservationsService.create', () => {
 
     // Interacción: el servicio llamó a las reglas del dominio con los datos correctos
     expect(validateStay).toHaveBeenCalledWith(propiedad, '2026-12-01', '2026-12-03', 2);
-    expect(quote).toHaveBeenCalledWith('2026-12-01', '2026-12-03', '10000.00', '30');
+    expect(quote).toHaveBeenCalledWith('2026-12-01', '2026-12-03', '10000.00', '30', 'POR_NOCHE', 2);
     expect(lockProperty).toHaveBeenCalledWith(tx, 3);
     expect(expireProperty).toHaveBeenCalledWith(tx, 3);
     expect(assertAvailable).toHaveBeenCalledWith(tx, 3, '2026-12-01', '2026-12-03');

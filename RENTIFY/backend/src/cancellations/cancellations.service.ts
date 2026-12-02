@@ -19,7 +19,9 @@ export class CancellationsService implements ILogicaCancelaciones {
         return tx.getRepository(Cancelacion).findOneBy({ reserva_id: id });
       if (r.estado === ReservaEstado.VENCIDA)
         throw new BadRequestException('La reserva ya venció.');
-      validateCancellation(r.fecha_desde, p.hora_checkin, !!data.es_excepcional, actor);
+      const esTardia = validateCancellation(r.fecha_desde, p.hora_checkin, !!data.es_excepcional, actor);
+      if (esTardia && data.acepta_perdida_sena !== true)
+        throw new BadRequestException('Confirmá que aceptás que la seña no será devuelta por cancelar con menos de 72 horas.');
       const record = await tx.save(Cancelacion, {
         reserva_id: id,
         administrador_id: actor.role === Rol.ADMINISTRADOR ? actor.id : null,
@@ -28,7 +30,8 @@ export class CancellationsService implements ILogicaCancelaciones {
         fecha: new Date(),
         motivo: data.motivo,
         es_excepcional: !!data.es_excepcional,
-        requiere_reintegro: await tx
+        es_tardia: esTardia,
+        requiere_reintegro: !esTardia && await tx
           .getRepository(Pago)
           .existsBy({ reserva_id: id, estado: PagoEstado.APROBADO }),
       });

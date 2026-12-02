@@ -103,6 +103,7 @@ export class Cancelacion {
   @Column({ type: 'timestamptz', nullable: false }) fecha!: Date;
   @Column({ type: 'text', nullable: false }) motivo!: string;
   @Column({ type: 'boolean', nullable: false }) es_excepcional!: boolean;
+  @Column({ type: 'boolean', nullable: true }) es_tardia!: boolean | null;
   @Column({ type: 'boolean', nullable: false }) requiere_reintegro!: boolean;
 }
 @Entity('email_outbox')
